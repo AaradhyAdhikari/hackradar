@@ -2,38 +2,51 @@
 
 Every open hackathon, ideathon and workshop in one list, sorted by deadline.
 
-HackRadar is a small Node script that collects open and upcoming hackathons from Devpost, Unstop, Devfolio and MLH into one list. I use it to find hackathons where I can present my project.
+HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and MLH into one list: online events from anywhere in the world, plus in-person and hybrid ones in India. It has two parts: a small Node script that fetches the events, and a website to browse them.
 
-## What it does
+## The website
+
+- Every open event, sorted by application deadline, with search and filters for where (online worldwide, online India, in person in India), type (hackathon, ideathon, workshop) and topic.
+- Tap an event to see its deadline, dates, place, prize and themes without leaving the site. **Open on Unstop →** (or Devfolio, Devpost, MLH) opens the event in your own browser, where you're already signed in.
+- A calendar with each event on its application deadline.
+- Mark events Interested, Applied or Not for me. **My list** keeps them, on your device only.
+- **Your topics** (optional): pick what you build and matching events get a ★ and go first.
+- Install it on your phone with "Add to Home screen". The last list still opens offline.
+- The list refreshes itself every 12 hours (a GitHub Action reruns the script).
+- Visits are counted anonymously with Vercel Web Analytics. No cookies, no accounts.
+
+Run it locally:
+
+```
+npm run fetch   # writes site/hackathons.json
+npm run dev     # http://localhost:3030
+npm test
+```
+
+## The fetch script
 
 - Pulls every open or upcoming hackathon from the four sites, plus ideathons (innovation challenges, idea and pitch contests) and workshops from Unstop. No API keys, no packages.
-- Tags each event with categories such as AI, agriculture, health, fintech, climate, cyber or hardware (the `CATEGORIES` list), so you can find events that match your own project.
-- Keeps online hackathons from anywhere in the world, plus in-person and hybrid ones in India.
-- Merges an event that is listed on two sites into one entry.
+- Tags each event with topics such as AI, agriculture, health, fintech, climate, cyber or hardware (the `CATEGORIES` list).
+- Merges an event listed on two sites into one entry.
 - Tags each event as in person (India), online national (India) or online international.
-- Marks a "good fit" from the event's own title, themes and description (AI, agents, voice, assistants, productivity, open theme). Plain keyword matching, no AI calls.
-- Writes `hackathons.json`, sorted by application deadline, with name, link, mode, city and country, event dates, application deadline, prize, themes and source.
-
-## Run it
-
-Needs Node 18 or newer.
+- Writes `hackathons.json` sorted by application deadline, with name, links, mode, city and country, event dates, deadline, prize, themes and source. If every site fails, the old list is kept.
 
 ```
-node fetch.mjs
+node fetch.mjs                      # writes hackathons.json next to the script
+node fetch.mjs site/hackathons.json # writes the website's copy
 ```
 
-It prints how many events each site returned and how many were kept. If one site fails, the others still run.
+Needs Node 18 or newer. It prints how many events each site returned and how many were kept. If one site fails, the others still run.
 
 ## Change it for yourself
 
 - **Location filter:** the `keep` filter near the bottom of `fetch.mjs`, and the `INDIA_WORDS` list of cities.
-- **Good-fit keywords:** the `FIT` list. Each entry has a label, a pattern and a weight. An event needs a score of 5 or more.
+- **Topics:** the `CATEGORIES` list in `fetch.mjs`. The website's names for them are in `site/logic.js` (`TOPICS`); keep the ids the same.
 
 ## Notes
 
 - The script reads the sites' public listing endpoints, the same ones their own pages use. They are not official APIs, so they can change without warning. If a site stops working, check its field names first.
-- `hackathons.json` is not committed. Run the script to make your own.
-- I view the list in a private dashboard with a deadline-sorted table, a calendar and per-event statuses, refreshed every 12 hours. That page is not part of this repo.
+- Always check the event's own page before you apply: dates and prizes come from the listing sites.
 
 ## Licence
 

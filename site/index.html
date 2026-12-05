@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HackRadar · every open hackathon in one list</title>
+  <meta name="description" content="Open hackathons, ideathons and workshops from Devpost, Unstop, Devfolio and MLH in one list, sorted by deadline. Online worldwide and in person in India. Updated every 12 hours.">
+  <meta name="theme-color" content="#0c0e13">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta property="og:title" content="HackRadar">
+  <meta property="og:description" content="Every open hackathon, ideathon and workshop in one list, sorted by deadline.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./" aria-label="HackRadar home">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
+        <circle cx="32" cy="32" r="18" fill="none" stroke="currentColor" stroke-width="3" opacity=".6"/>
+        <path d="M32 32 L54 18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="45" cy="24" r="4" fill="currentColor"/>
+      </svg>
+      <span>HackRadar</span>
+    </a>
+    <p class="updated" id="updated"></p>
+  </header>
+
+  <main>
+    <section class="controls" aria-label="Search and filters">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="q" type="search" placeholder="Search name, city, organiser, theme…" autocomplete="off">
+      </label>
+      <div class="chips" id="places" role="group" aria-label="Where"></div>
+      <div class="selects">
+        <select id="kind" aria-label="Type of event"></select>
+        <select id="topic" aria-label="Topic"></select>
+        <button class="ghost" id="mytopics" type="button">☆ Your topics</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" data-view="list" aria-selected="true">All open <b id="n-list"></b></button>
+      <button role="tab" data-view="fit" hidden>Good fit <b id="n-fit"></b></button>
+      <button role="tab" data-view="calendar">Calendar</button>
+      <button role="tab" data-view="mine">My list <b id="n-mine"></b></button>
+    </nav>
+
+    <section id="view" aria-live="polite"></section>
+  </main>
+
+  <footer class="foot">
+    <p>Data from Devpost, Unstop, Devfolio and MLH, refreshed every 12 hours. Always check the event's own page before you apply.</p>
+    <p>Visits are counted anonymously (no cookies). Your list and topics stay on this device.
+      <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
+  </footer>
+
+  <dialog id="details" aria-labelledby="d-title"></dialog>
+  <dialog id="topics-dialog" aria-labelledby="t-title"></dialog>
+
+  <script src="va.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

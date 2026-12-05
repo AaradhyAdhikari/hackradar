@@ -5,9 +5,11 @@
 
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), 'hackathons.json');
+// Where to write: `node fetch.mjs site/hackathons.json` for the website, else next to this file.
+const OUT = process.argv[2] ? resolve(process.argv[2]) : join(dirname(fileURLToPath(import.meta.url)), 'hackathons.json');
+const META = join(dirname(OUT), 'meta.json');
 const UA = { 'user-agent': 'Mozilla/5.0 (personal hackathon tracker)', accept: 'application/json' };
 const NOW = Date.now();
 
@@ -257,7 +259,13 @@ const rows = merge(keep).map((e) => {
   };
 }).sort((a, b) => (Date.parse(a.deadline || a.end || '2100-01-01') - Date.parse(b.deadline || b.end || '2100-01-01')));
 
+// Every site failed (blocked or down): keep the last list instead of writing an empty one.
+if (!rows.length) {
+  console.error('No events fetched, so the old list was kept.', counts);
+  process.exit(1);
+}
 writeFileSync(OUT, JSON.stringify(rows, null, 0).replace(/\},\{/g, '},\n{'));
+writeFileSync(META, JSON.stringify({ updated: new Date().toISOString(), kept: rows.length, sources: counts }, null, 2));
 console.log('Fetched:', counts);
 const byKind = (k) => rows.filter((r) => r.kind === k).length;
 console.log(`Kept ${rows.length} (online worldwide + offline/hybrid in India): ${byKind('hackathon')} hackathons, ${byKind('ideathon')} ideathons, ${byKind('workshop')} workshops. ${rows.filter((r) => r.fit).length} good fit for Novi -> ${OUT}`);

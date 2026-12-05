@@ -1,0 +1,39 @@
+name: Refresh hackathons
+
+# Every 12 hours (07:00 and 19:00 India time), and by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '30 1,13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        run: node --test tests/
+      - name: Fetch
+        run: node fetch.mjs site/hackathons.json
+      - name: Save the new list
+        run: |
+          if git diff --quiet -- site/hackathons.json; then
+            echo "No change in the list."
+            exit 0
+          fi
+          git config user.name "hackradar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/hackathons.json site/meta.json
+          git commit -m "Refresh hackathons"
+          git push

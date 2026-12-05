@@ -1,5 +1,6 @@
-# Output of fetch.mjs, regenerated every 12 hours
-hackathons.json
+# Your own run of fetch.mjs (no argument)
+/hackathons.json
+/meta.json
 node_modules/
 .DS_Store
 Thumbs.db
