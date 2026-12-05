@@ -2,6 +2,12 @@
 
 Every open hackathon, ideathon and workshop in one list, sorted by deadline.
 
+## Open it
+
+**👉 [hackradar-in.vercel.app](https://hackradar-in.vercel.app)**
+
+No sign-up, works on phone and laptop. On a phone, use "Add to Home screen" to keep it like an app.
+
 HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and MLH into one list: online events from anywhere in the world, plus in-person and hybrid ones in India. It has two parts: a small Node script that fetches the events, and a website to browse them.
 
 ## The website
@@ -15,7 +21,7 @@ HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and M
 - The list refreshes itself every 12 hours (a GitHub Action reruns the script).
 - Visits are counted anonymously with Vercel Web Analytics. No cookies, no accounts.
 
-Run it locally:
+Run your own copy (for changing the code):
 
 ```
 npm run fetch   # writes site/hackathons.json
