@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>HackRadar · every open hackathon in one list</title>
   <meta name="description" content="Open hackathons, ideathons and workshops from Devpost, Unstop, Devfolio and MLH in one list, sorted by deadline. Online worldwide and in person in India. Updated every 12 hours.">
-  <meta name="theme-color" content="#0c0e13">
+  <meta name="theme-color" content="#0f3d3b">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -13,58 +13,135 @@
   <meta property="og:description" content="Every open hackathon, ideathon and workshop in one list, sorted by deadline.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="./" aria-label="HackRadar home">
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>
-        <circle cx="32" cy="32" r="18" fill="none" stroke="currentColor" stroke-width="3" opacity=".6"/>
-        <path d="M32 32 L54 18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="45" cy="24" r="4" fill="currentColor"/>
-      </svg>
-      <span>HackRadar</span>
-    </a>
-    <p class="updated" id="updated"></p>
+<main class="page">
+<div class="ht">
+  <header class="ht-bar" id="top">
+    <div>
+      <h1>HackRadar</h1>
+      <p class="ht-counts"><b data-draw="total">—</b> hackathons, <b data-draw="ideas">—</b> ideathons and <b data-draw="works">—</b> workshops open. <span data-draw="matchline"></span><b class="hot" data-draw="week">—</b> close within a week, you've applied to <b data-draw="applied">—</b>.</p>
+    </div>
+    <nav class="ht-tabs" role="tablist" aria-label="Views">
+      <button type="button" class="ht-tab" role="tab" id="tab-list" data-tab="list" aria-selected="true" aria-controls="list">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>List</button>
+      <button type="button" class="ht-tab" role="tab" id="tab-calendar" data-tab="calendar" aria-selected="false" aria-controls="calendar">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Calendar</button>
+    </nav>
   </header>
 
-  <main>
-    <section class="controls" aria-label="Search and filters">
-      <label class="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input id="q" type="search" placeholder="Search name, city, organiser, theme…" autocomplete="off">
-      </label>
-      <div class="chips" id="places" role="group" aria-label="Where"></div>
-      <div class="selects">
-        <select id="kind" aria-label="Type of event"></select>
-        <select id="topic" aria-label="Topic"></select>
-        <button class="ghost" id="mytopics" type="button">☆ Your topics</button>
+  <details class="ht-proj" id="project">
+    <summary>
+      <h2>My project</h2>
+      <span class="ht-proj-state" data-draw="projstate">—</span>
+      <span class="ht-proj-edit">Edit <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+    </summary>
+    <div class="ht-proj-body">
+      <label class="lbl" for="proj-idea">Describe your idea in a sentence or two. The tracker picks matching categories, and you can change them.</label>
+      <textarea id="proj-idea" class="ht-input" rows="2" placeholder="For example: an app that spots crop disease from a phone photo and tells farmers what to spray"></textarea>
+      <div class="ht-cats" role="group" aria-label="Project categories">
+        <label><input type="checkbox" data-cat="ai">AI / ML</label>
+        <label><input type="checkbox" data-cat="agriculture">Agriculture</label>
+        <label><input type="checkbox" data-cat="health">Health</label>
+        <label><input type="checkbox" data-cat="fintech">Fintech</label>
+        <label><input type="checkbox" data-cat="web3">Web3</label>
+        <label><input type="checkbox" data-cat="climate">Climate and energy</label>
+        <label><input type="checkbox" data-cat="education">Education</label>
+        <label><input type="checkbox" data-cat="cyber">Cybersecurity</label>
+        <label><input type="checkbox" data-cat="hardware">Hardware, IoT, robotics</label>
+        <label><input type="checkbox" data-cat="gaming">Gaming, AR, VR</label>
+        <label><input type="checkbox" data-cat="social">Social good</label>
+        <label><input type="checkbox" data-cat="mobility">Mobility and space</label>
+        <label><input type="checkbox" data-cat="business">Business, startup</label>
+        <label><input type="checkbox" data-cat="devtools">Productivity, dev tools</label>
       </div>
-    </section>
+      <div class="ht-row">
+        <button type="button" class="ht-btn" id="proj-detect">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3"/><circle cx="11" cy="11" r="7"/></svg>Pick categories from my idea</button>
+        <button type="button" class="ht-btn primary" id="proj-save">Save project</button>
+        <label class="ht-check"><input type="checkbox" id="proj-open" checked> Count open-theme events as a match</label>
+        <span class="ht-ok" id="proj-saved" hidden>Saved on this device</span>
+      </div>
+    </div>
+  </details>
 
-    <nav class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" data-view="list" aria-selected="true">All open <b id="n-list"></b></button>
-      <button role="tab" data-view="fit" hidden>Good fit <b id="n-fit"></b></button>
-      <button role="tab" data-view="calendar">Calendar</button>
-      <button role="tab" data-view="mine">My list <b id="n-mine"></b></button>
-    </nav>
+  <section id="filters" class="ht-filters" aria-label="Filters">
+    <div class="ht-seg" role="group" aria-label="Type of event">
+      <button type="button" data-kind="hackathon" aria-pressed="true">Hackathons</button>
+      <button type="button" data-kind="ideathon" aria-pressed="false">Ideathons</button>
+      <button type="button" data-kind="workshop" aria-pressed="false">Workshops</button>
+      <button type="button" data-kind="" aria-pressed="false">All</button>
+    </div>
+    <div class="ht-seg" role="group" aria-label="Where">
+      <button type="button" data-mode="all" aria-pressed="true">Anywhere</button>
+      <button type="button" data-mode="online" aria-pressed="false">Online</button>
+      <button type="button" data-mode="india" aria-pressed="false">In person</button>
+    </div>
+    <select id="f-city" class="dash-select" data-draw="city" aria-label="City"></select>
+    <select id="f-status" class="dash-select" aria-label="My status">
+      <option value="">Any status</option>
+      <option value="__none">Not marked yet</option>
+      <option value="__any">Marked</option>
+      <option value="interested">Interested</option>
+      <option value="applied">Applied</option>
+      <option value="shortlisted">Shortlisted</option>
+      <option value="rejected">Rejected</option>
+      <option value="going">Going</option>
+    </select>
+    <label class="ht-check"><input type="checkbox" id="f-fit"> Matches my project</label>
+    <label class="ht-check"><input type="checkbox" id="f-week"> Closing this week</label>
+    <input type="search" id="f-q" class="ht-input ht-search" placeholder="Search name, theme, organiser" aria-label="Search">
+    <span class="ht-count" data-draw="count">—</span>
+  </section>
 
-    <section id="view" aria-live="polite"></section>
-  </main>
+  <section id="list" role="tabpanel" aria-labelledby="tab-list">
+    <div class="ht-wrap">
+      <table class="ht-table">
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Where</th>
+            <th>Apply by</th>
+            <th>Event dates</th>
+            <th>Prize</th>
+            <th>My status</th>
+          </tr>
+        </thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+  </section>
 
-  <footer class="foot">
-    <p>Data from Devpost, Unstop, Devfolio and MLH, refreshed every 12 hours. Always check the event's own page before you apply.</p>
-    <p>Visits are counted anonymously (no cookies). Your list and topics stay on this device.
-      <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
+  <section id="calendar" class="ht-cal" role="tabpanel" aria-labelledby="tab-calendar" hidden>
+    <div class="ht-cal-bar">
+      <button type="button" class="ht-btn icon" data-cal-step="-1" aria-label="Previous month"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <h2 data-draw="calmonth">—</h2>
+      <button type="button" class="ht-btn icon" data-cal-step="1" aria-label="Next month"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button type="button" class="ht-btn" data-cal-step="0">Today</button>
+      <div class="ht-seg" role="group" aria-label="Show on calendar">
+        <button type="button" data-calview="event" aria-pressed="true">Event days</button>
+        <button type="button" data-calview="deadline" aria-pressed="false">Apply-by dates</button>
+      </div>
+    </div>
+    <div class="ht-legend" role="group" aria-label="Which events to show">
+      <label><input type="checkbox" data-scope="offline" checked><span class="ht-dot offline"></span>In person, India</label>
+      <label><input type="checkbox" data-scope="online-india" checked><span class="ht-dot online-india"></span>Online, India</label>
+      <label><input type="checkbox" data-scope="online-intl" checked><span class="ht-dot online-intl"></span>Online, international</label>
+    </div>
+    <div class="ht-grid" data-draw="cal"></div>
+    <p class="ht-meta">Click an event to open its website. Events longer than 4 days, mostly online submission windows, show on their first and last day.</p>
+  </section>
+
+  <footer class="ht-foot">
+    <p><span data-draw="updated"></span>Data from Devpost, Unstop, Devfolio and MLH, refreshed every 12 hours. Always check the event's own page before you apply.</p>
+    <p>Your project and statuses are saved on this device only. Visits are counted anonymously, no cookies. <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
   </footer>
-
-  <dialog id="details" aria-labelledby="d-title"></dialog>
-  <dialog id="topics-dialog" aria-labelledby="t-title"></dialog>
-
-  <script src="va.js"></script>
-  <script defer src="/_vercel/insights/script.js"></script>
-  <script type="module" src="app.js"></script>
+</div>
+</main>
+<script src="va.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

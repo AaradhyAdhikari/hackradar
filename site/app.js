@@ -1,285 +1,508 @@
-import {
-  TOPICS, KINDS, PLACES, STATUSES, parseLinks, topicsOf, placeOf, isFit, daysLeft, dueLabel,
-  matches, sortEvents, monthGrid, shortDate, eventDates,
-} from './logic.js';
+// HackRadar: the Hackathon tracker dashboard's own scripts, running on a plain website.
+// The small `dash` / `claude` stand-in below replaces what claude.ai gives the dashboard:
+// the event list comes from hackathons.json, and each visitor's statuses and project are
+// kept in this browser (localStorage), never sent anywhere.
+(function () {
+  'use strict';
 
-const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// ---------- What this visitor keeps on this device ----------
-const store = {
-  get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(`hackradar.${key}`)) ?? fallback; } catch { return fallback; }
-  },
-  set(key, value) {
-    try { localStorage.setItem(`hackradar.${key}`, JSON.stringify(value)); } catch { /* private mode: keep in memory */ }
-  },
-};
-
-const state = {
-  events: [],
-  view: 'list',
-  filters: { q: '', place: 'all', kind: 'all', topic: 'all' },
-  topics: store.get('topics', []).filter((t) => TOPICS[t]),
-  statuses: store.get('statuses', {}),
-  month: null,
-};
-
-// ---------- Controls ----------
-function fillControls() {
-  $('#places').innerHTML = [['all', 'Everywhere'], ...Object.entries(PLACES)]
-    .map(([id, label]) => `<button type="button" class="chip" data-place="${id}" aria-pressed="${id === 'all'}">${esc(label)}</button>`).join('');
-  $('#kind').innerHTML = `<option value="all">All types</option>` +
-    Object.entries(KINDS).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
-  $('#topic').innerHTML = `<option value="all">All topics</option>` +
-    Object.entries(TOPICS).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
-}
-
-function bindControls() {
-  let typing;
-  $('#q').addEventListener('input', (e) => {
-    clearTimeout(typing);
-    typing = setTimeout(() => { state.filters.q = e.target.value.trim(); render(); }, 120);
-  });
-  $('#places').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-place]');
-    if (!b) return;
-    state.filters.place = b.dataset.place;
-    for (const c of $('#places').children) c.setAttribute('aria-pressed', String(c === b));
-    render();
-  });
-  $('#kind').addEventListener('change', (e) => { state.filters.kind = e.target.value; render(); });
-  $('#topic').addEventListener('change', (e) => { state.filters.topic = e.target.value; render(); });
-  $('#mytopics').addEventListener('click', openTopics);
-  document.querySelector('.tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-view]');
-    if (b) setView(b.dataset.view);
-  });
-  $('#view').addEventListener('click', (e) => {
-    const card = e.target.closest('[data-id]');
-    if (card) openDetails(card.dataset.id);
-    const step = e.target.closest('[data-month]');
-    if (step) { state.month = shiftMonth(state.month, Number(step.dataset.month)); render(); }
-  });
-  $('#view').addEventListener('keydown', (e) => {
-    const card = e.target.closest('[data-id]');
-    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetails(card.dataset.id); }
-  });
-  for (const d of document.querySelectorAll('dialog')) {
-    d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // tap outside closes
-  }
-  $('#details').addEventListener('close', () => {
-    if (location.hash.startsWith('#e=')) history.replaceState(null, '', location.pathname + location.search);
-  });
-  window.addEventListener('hashchange', openFromHash);
-}
-
-function setView(view) {
-  state.view = view;
-  for (const b of document.querySelectorAll('.tabs [data-view]')) b.setAttribute('aria-selected', String(b.dataset.view === view));
-  render();
-}
-
-// ---------- Rendering ----------
-function visible(extra = {}) {
-  return sortEvents(
-    state.events.filter((e) => matches(e, { ...state.filters, topics: state.topics, statuses: state.statuses, ...extra })),
-    state.topics,
-  );
-}
-
-function render() {
-  const all = visible();
-  const fit = state.topics.length ? visible({ onlyFit: true }) : [];
-  const mine = state.events.filter((e) => state.statuses[e.id] && state.statuses[e.id] !== 'skip' && matches(e, {}));
-  $('#n-list').textContent = all.length;
-  $('#n-fit').textContent = fit.length;
-  $('#n-mine').textContent = mine.length || '';
-  const fitTab = document.querySelector('[data-view="fit"]');
-  fitTab.hidden = !state.topics.length;
-  if (state.view === 'fit' && !state.topics.length) state.view = 'list';
-  $('#mytopics').textContent = state.topics.length ? `★ Your topics (${state.topics.length})` : '☆ Your topics';
-
-  const view = $('#view');
-  if (state.view === 'calendar') view.innerHTML = calendar(all);
-  else if (state.view === 'mine') view.innerHTML = myList(mine);
-  else {
-    const rows = (state.view === 'fit' ? fit : all).filter((e) => state.statuses[e.id] !== 'skip');
-    view.innerHTML = rows.length ? `<ul class="list">${rows.map(card).join('')}</ul>` : empty();
-  }
-}
-
-function card(e) {
-  const d = daysLeft(e);
-  const urgent = d != null && d <= 3;
-  const status = state.statuses[e.id];
-  const fit = isFit(e, state.topics);
-  const where = placeOf(e) === 'in-person' ? (e.city || 'In person') : PLACES[placeOf(e)];
-  return `<li class="card${fit ? ' fit' : ''}" data-id="${esc(e.id)}" tabindex="0">
-    <div class="card-main">
-      <h3>${fit ? '<span class="star" title="Good fit for your topics">★</span>' : ''}${esc(e.name)}</h3>
-      <p class="meta"><span class="kind k-${esc(e.kind)}">${esc(KINDS[e.kind]?.replace(/s$/, '') || e.kind)}</span>
-        <span>${esc(where)}</span>${e.prize ? `<span class="prize">${esc(e.prize)}</span>` : ''}
-        ${status ? `<span class="status s-${esc(status)}">${esc(STATUSES[status])}</span>` : ''}</p>
-    </div>
-    <div class="due${urgent ? ' urgent' : ''}"><b>${esc(dueLabel(e))}</b><span>${esc(shortDate(e.deadline || e.end))}</span></div>
-  </li>`;
-}
-
-function empty() {
-  const q = state.filters.q;
-  return `<div class="empty"><p>${q ? `Nothing open matches “${esc(q)}”.` : 'Nothing open matches these filters.'}</p>
-    <p class="hint">Try “Everywhere” or “All topics”.</p></div>`;
-}
-
-function shiftMonth(m, by) {
-  const d = new Date(m.y, m.m + by, 1);
-  return { y: d.getFullYear(), m: d.getMonth() };
-}
-
-function calendar(events) {
-  if (!state.month) { const n = new Date(); state.month = { y: n.getFullYear(), m: n.getMonth() }; }
-  const { y, m } = state.month;
-  const weeks = monthGrid(y, m, events.filter((e) => state.statuses[e.id] !== 'skip'));
-  const title = new Date(y, m, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-  const today = new Date();
-  const isToday = (day) => day === today.getDate() && m === today.getMonth() && y === today.getFullYear();
-  return `<div class="cal">
-    <div class="cal-head"><button class="ghost" data-month="-1" aria-label="Previous month">‹</button>
-      <h2>${esc(title)}</h2><button class="ghost" data-month="1" aria-label="Next month">›</button></div>
-    <p class="hint">Each event sits on its application deadline.</p>
-    <div class="cal-grid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dow">${d}</div>`).join('')}
-    ${weeks.flat().map((c) => c ? `<div class="day${isToday(c.day) ? ' today' : ''}${c.events.length ? ' busy' : ''}">
-      <span class="num">${c.day}</span>
-      ${c.events.slice(0, 3).map((e) => `<button class="pill${isFit(e, state.topics) ? ' fit' : ''}" data-id="${esc(e.id)}" title="${esc(e.name)}">${esc(e.name)}</button>`).join('')}
-      ${c.events.length > 3 ? `<span class="more">+${c.events.length - 3} more</span>` : ''}
-    </div>` : '<div class="day blank"></div>').join('')}</div></div>`;
-}
-
-function myList(mine) {
-  if (!mine.length) {
-    return `<div class="empty"><p>Your list is empty.</p>
-      <p class="hint">Open any event and mark it Interested or Applied. Your list stays on this device.</p></div>`;
-  }
-  const group = (s) => sortEvents(mine.filter((e) => state.statuses[e.id] === s));
-  return ['applied', 'interested'].map((s) => {
-    const rows = group(s);
-    return rows.length ? `<h2 class="group">${STATUSES[s]} · ${rows.length}</h2><ul class="list">${rows.map(card).join('')}</ul>` : '';
-  }).join('');
-}
-
-// ---------- Details: everything about one event, without leaving the site ----------
-function openDetails(id) {
-  const e = state.events.find((x) => x.id === id);
-  if (!e) return;
-  const links = parseLinks(e.links, e.url);
-  const topics = topicsOf(e).map((t) => `<span class="tag${state.topics.includes(t) ? ' on' : ''}">${esc(TOPICS[t] || t)}</span>`).join('');
-  const where = placeOf(e) === 'in-person'
-    ? [e.city, e.country].filter(Boolean).join(', ') + (e.mode === 'hybrid' ? ' · hybrid' : ' · in person')
-    : PLACES[placeOf(e)];
-  const status = state.statuses[e.id] || '';
-  const d = $('#details');
-  d.innerHTML = `<form method="dialog" class="sheet">
-    <header><h2 id="d-title">${esc(e.name)}</h2><button class="x" value="close" aria-label="Close">✕</button></header>
-    ${e.org ? `<p class="org">by ${esc(e.org)}</p>` : ''}
-    <dl class="facts">
-      <div><dt>Deadline</dt><dd><b>${esc(dueLabel(e))}</b> ${esc(shortDate(e.deadline || e.end))}</dd></div>
-      ${eventDates(e) ? `<div><dt>Event</dt><dd>${esc(eventDates(e))}</dd></div>` : ''}
-      <div><dt>Where</dt><dd>${esc(where)}</dd></div>
-      <div><dt>Type</dt><dd>${esc(KINDS[e.kind]?.replace(/s$/, '') || e.kind)}</dd></div>
-      ${e.prize ? `<div><dt>Prize</dt><dd>${esc(e.prize)}</dd></div>` : ''}
-    </dl>
-    ${topics ? `<div class="tags">${topics}</div>` : ''}
-    ${e.themes ? `<p class="themes">${esc(e.themes)}</p>` : ''}
-    <div class="statuses" role="group" aria-label="Your status">
-      ${Object.entries(STATUSES).map(([s, label]) => `<button type="button" data-status="${s}" aria-pressed="${status === s}">${label}</button>`).join('')}
-    </div>
-    <div class="apply">
-      ${links.map((l, i) => `<a class="${i ? 'ghost' : 'primary'}" href="${esc(l.url)}" target="_blank" rel="noopener">Open on ${esc(l.source)} →</a>`).join('')}
-      <button type="button" class="ghost" data-share>Share</button>
-    </div>
-  </form>`;
-  d.querySelector('.statuses').addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-status]');
-    if (!b) return;
-    const next = state.statuses[e.id] === b.dataset.status ? null : b.dataset.status;
-    if (next) state.statuses[e.id] = next; else delete state.statuses[e.id];
-    store.set('statuses', state.statuses);
-    for (const x of d.querySelectorAll('[data-status]')) x.setAttribute('aria-pressed', String(x.dataset.status === next));
-    render();
-  });
-  d.querySelector('[data-share]').addEventListener('click', async (ev) => {
-    const url = `${location.origin}${location.pathname}#e=${encodeURIComponent(e.id)}`;
-    try {
-      if (navigator.share) await navigator.share({ title: e.name, text: `${e.name} · ${dueLabel(e)}`, url });
-      else { await navigator.clipboard.writeText(url); ev.target.textContent = 'Link copied'; }
-    } catch { /* share sheet closed */ }
-  });
-  history.replaceState(null, '', `#e=${encodeURIComponent(e.id)}`);
-  if (!d.open) d.showModal();
-}
-
-function openFromHash() {
-  const m = location.hash.match(/^#e=(.+)$/);
-  if (m && state.events.length) openDetails(decodeURIComponent(m[1]));
-}
-
-// ---------- Your topics (optional) ----------
-function openTopics() {
-  const d = $('#topics-dialog');
-  const picked = new Set(state.topics);
-  d.innerHTML = `<form method="dialog" class="sheet">
-    <header><h2 id="t-title">Your topics</h2><button class="x" value="close" aria-label="Close">✕</button></header>
-    <p class="hint">Optional. Pick what you build and HackRadar marks matching events with ★ and puts them first. Saved on this device only.</p>
-    <div class="topic-grid">${Object.entries(TOPICS).map(([id, label]) =>
-      `<button type="button" class="chip" data-t="${id}" aria-pressed="${picked.has(id)}">${label}</button>`).join('')}</div>
-    <div class="apply"><button class="primary" value="save">Save</button><button type="button" class="ghost" data-clear>Clear all</button></div>
-  </form>`;
-  d.querySelector('.topic-grid').addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-t]');
-    if (!b) return;
-    if (picked.has(b.dataset.t)) picked.delete(b.dataset.t); else picked.add(b.dataset.t);
-    b.setAttribute('aria-pressed', String(picked.has(b.dataset.t)));
-  });
-  d.querySelector('[data-clear]').addEventListener('click', () => {
-    picked.clear();
-    for (const b of d.querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', 'false');
-  });
-  d.onclose = () => {
-    if (d.returnValue !== 'save') return;
-    state.topics = [...picked];
-    store.set('topics', state.topics);
-    if (state.topics.length) setView('fit'); else render();
+  // ---------- Stand-in for the dashboard runtime ----------
+  const store = {
+    get(key, fallback) {
+      try { return JSON.parse(localStorage.getItem('hackradar.' + key)) ?? fallback; } catch { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem('hackradar.' + key, JSON.stringify(value)); } catch { /* private mode */ }
+    },
   };
-  d.showModal();
+  const sets = { hackathons: { status: 'loading', data: [] } };
+  const draws = new Map();
+  const listeners = [];
+  const calcs = {};
+
+  function source(id) {
+    if (id === 'statuses') return { status: 'ok', data: Object.entries(store.get('statuses', {})).map(([k, s]) => ({ id: k, status: s })) };
+    if (id === 'project') { const p = store.get('project', null); return { status: 'ok', data: p ? [p] : [] }; }
+    return sets[id] || { status: 'missing', data: [] };
+  }
+  function run(name) {
+    const fn = draws.get(name);
+    if (!fn) return;
+    document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => {
+      try { fn(el); } catch (e) { console.error('draw ' + name, e); }
+    });
+  }
+  function changed() {
+    for (const name of draws.keys()) run(name);
+    for (const fn of listeners) { try { fn(); } catch (e) { console.error(e); } }
+  }
+  window.dash = {
+    data(id) {
+      const c = calcs[id];
+      if (!c) return source(id);
+      const ins = c.inputs.map((i) => window.dash.data(i));
+      const bad = ins.find((x) => x.status !== 'ok');
+      if (bad) return { status: bad.status, data: null };
+      return { status: 'ok', data: c.fn(...ins.map((x) => x.data)) };
+    },
+    draw(name, fn) { if (fn) draws.set(name, fn); run(name); },
+    calc(id, def) { calcs[id] = def; },
+    onData(fn) { listeners.push(fn); fn(); },
+    setLink(name) { history.replaceState(null, '', '#' + name); },
+  };
+  window.claude = {
+    async use(what) {
+      if (what === 'user') return { id: async () => 'me' };
+      return {
+        doc: (path) => ({
+          async set(obj) {
+            if (path.includes('/tracker/status/')) {
+              const id = decodeURIComponent(path.split('/').pop());
+              const m = store.get('statuses', {});
+              if (obj.status) m[id] = obj.status; else delete m[id];
+              store.set('statuses', m);
+            } else if (path.endsWith('/project')) {
+              store.set('project', obj);
+            }
+            changed();
+          },
+        }),
+      };
+    },
+  };
+  window.HR_LOADED = (rows, meta) => {
+    sets.hackathons = { status: 'ok', data: rows };
+    sets.meta = { status: 'ok', data: meta ? [meta] : [] };
+    changed();
+  };
+  window.HR_FAILED = () => { sets.hackathons = { status: 'error', data: [] }; changed(); };
+})();
+
+// ---------- Shared state and helpers ----------
+window.HT = {
+  filters: { kind: 'hackathon', mode: 'all', city: '', status: '', week: false, fit: false, q: '' },
+  STATUSES: ['interested', 'applied', 'shortlisted', 'rejected', 'going'],
+  DAY: 86400000,
+  isHttp: (u) => typeof u === 'string' && /^https?:\/\//i.test(u),
+  fmtDate: (s) => s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '',
+  // Same category ids as CATEGORIES in fetch.mjs (used here to read the project idea).
+  CATS: {
+    ai: /\b(ai|artificial intelligence|machine learning|ml|deep learning|llms?|gen ?ai|generative|agents?|agentic|nlp|computer vision|neural|gpt|chatbot|data science|assistant)\b/i,
+    agriculture: /\b(agri\w*|agriculture|farm\w*|crops?|soil|harvest|irrigation|livestock|dairy|food|rural|plants?)\b/i,
+    health: /\b(health\w*|medical|medicine|healthcare|hospital|clinical|patients?|biotech|drug|mental|diagnos\w*|fitness|doctor)\b/i,
+    fintech: /\b(fintech|finance|financial|banking|bank|payments?|upi|trading|insurance|lending|wealth|stock|invest\w*|money|budget)\b/i,
+    web3: /\b(blockchain|web3|crypto\w*|defi|smart contracts?|ethereum|solana|nft|dao|decentrali[sz]ed)\b/i,
+    climate: /\b(climate|sustainab\w*|green|energy|environment\w*|carbon|renewable|solar|ev|electric vehicle|water|waste|recycl\w*|pollution)\b/i,
+    education: /\b(education|edtech|learning|students?|teaching|teachers?|classroom|tutor\w*|exam\w*|study)\b/i,
+    cyber: /\b(cyber\w*|security|ctf|hacking|privacy|forensics|osint|malware|phishing|fraud)\b/i,
+    hardware: /\b(hardware|iot|robot\w*|embedded|drones?|electronics|circuits?|fpga|sensors?|arduino|raspberry|wearable)\b/i,
+    gaming: /\b(games?|gaming|gamedev|ar|vr|xr|metaverse|unity|esports)\b/i,
+    social: /\b(social|civic|accessib\w*|government|smart city|disaster|police|women|safety|ngo|community|disabilit\w*|elderly)\b/i,
+    mobility: /\b(mobility|automotive|transport\w*|traffic|logistics|supply chain|delivery|aviation|aerospace|space|satellite|vehicles?)\b/i,
+    business: /\b(business|startup|entrepreneur\w*|marketing|consulting|e-?commerce|retail|shop\w*|sales)\b/i,
+    devtools: /\b(productivity|developer|dev ?tools|devops|cloud|automation|automate|workflow|open source|apis?|saas|voice|laptop|desktop|remote control)\b/i,
+  },
+  CAT_LABEL: { ai: 'AI', agriculture: 'Agriculture', health: 'Health', fintech: 'Fintech', web3: 'Web3', climate: 'Climate', education: 'Education', cyber: 'Cyber', hardware: 'Hardware', gaming: 'Gaming', social: 'Social good', mobility: 'Mobility', business: 'Business', devtools: 'Productivity' },
+  EMPTY: { idea: '', categories: [], open: true },
+  detect(text) { return Object.keys(this.CATS).filter((k) => this.CATS[k].test(text || '')); },
+  savedProject() {
+    const p = dash.data('project');
+    const row = p.status === 'ok' && p.data && p.data[0];
+    if (!row || !row.categories) return null;
+    const cats = Array.isArray(row.categories) ? row.categories : String(row.categories).split(',').filter(Boolean);
+    return { idea: row.idea || '', categories: cats, open: row.open !== false };
+  },
+  live: null, // categories being edited on the page, before Save
+  project() { return this.live || this.savedProject() || this.EMPTY; },
+  matchOf(r, prof) {
+    const p = prof || this.project();
+    if (!p.categories.length) return null; // no project picked: nothing is marked
+    const cats = String(r.categories || '').split(',').filter(Boolean);
+    const hit = cats.filter((c) => p.categories.includes(c));
+    if (hit.length) return hit.map((c) => this.CAT_LABEL[c] || c);
+    if (p.open && (r.open === true || r.open === 'true')) return ['Open theme'];
+    return null;
+  },
+  statusMap() {
+    const s = dash.data('statuses');
+    const m = {};
+    if (s.status === 'ok') for (const r of s.data) if (r.status) m[r.id] = r.status;
+    return m;
+  },
+  openRows() {
+    const h = dash.data('hackathons');
+    if (h.status !== 'ok') return null;
+    const now = Date.now();
+    return h.data.filter((r) => !r.deadline || Date.parse(r.deadline) >= now);
+  },
+};
+
+dash.calc('summary', {
+  inputs: ['hackathons', 'statuses', 'project'],
+  fn: (hackathons, statuses, project) => {
+    const now = Date.now();
+    const open = hackathons.filter((r) => !r.deadline || Date.parse(r.deadline) >= now);
+    const st = {};
+    for (const s of statuses) if (s.status) st[s.id] = s.status;
+    const prof = HT.project();
+    return [{
+      total: open.filter((r) => (r.kind || 'hackathon') === 'hackathon').length,
+      ideas: open.filter((r) => r.kind === 'ideathon').length,
+      works: open.filter((r) => r.kind === 'workshop').length,
+      match: prof.categories.length ? open.filter((r) => HT.matchOf(r, prof)).length : null,
+      week: open.filter((r) => r.deadline && Date.parse(r.deadline) - now <= 7 * 86400000).length,
+      applied: open.filter((r) => ['applied', 'shortlisted', 'going'].includes(st[r.id])).length,
+    }];
+  },
+});
+
+for (const f of ['total', 'ideas', 'works', 'week', 'applied']) {
+  dash.draw(f, (el) => {
+    const s = dash.data('summary');
+    el.textContent = s.status === 'ok' && s.data && s.data[0] ? String(s.data[0][f]) : '—';
+  });
+}
+dash.draw('matchline', (span) => {
+  const s = dash.data('summary');
+  const n = s.status === 'ok' && s.data && s.data[0] ? s.data[0].match : null;
+  if (n == null) { span.replaceChildren(); return; }
+  const b = document.createElement('b');
+  b.textContent = String(n);
+  span.replaceChildren(b, ' match your project, ');
+});
+dash.draw('updated', (span) => {
+  const m = dash.data('meta');
+  const at = m.status === 'ok' && m.data && m.data[0] ? Date.parse(m.data[0].updated) : NaN;
+  if (!Number.isFinite(at)) { span.textContent = ''; return; }
+  const h = Math.round((Date.now() - at) / 3600000);
+  span.textContent = 'Updated ' + (h < 1 ? 'less than an hour ago' : h < 24 ? h + ' h ago' : Math.round(h / 24) + ' days ago') + '. ';
+});
+
+// ---------- Tabs: List / Calendar ----------
+function showTab(name) {
+  if (!['list', 'calendar'].includes(name)) name = 'list';
+  document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  for (const id of ['list', 'calendar']) document.querySelectorAll('#' + id).forEach((p) => { p.hidden = id !== name; });
+  if (name === 'calendar') { dash.draw('calmonth'); dash.draw('cal'); }
+  if (name === 'list') { dash.draw('rows'); }
+  try { dash.setLink(name); } catch {}
+}
+window.HT.showTab = showTab;
+document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+document.querySelectorAll('[role="tablist"]').forEach((list) => list.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const tabs = [...list.querySelectorAll('[data-tab]')];
+  const i = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+  const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+  next.focus(); showTab(next.dataset.tab);
+}));
+if (location.hash) showTab(location.hash.slice(1));
+
+// ---------- Filtering and the list ----------
+function visibleRows() {
+  const rows = HT.openRows();
+  if (!rows) return null;
+  const F = HT.filters, st = HT.statusMap(), now = Date.now(), q = F.q.trim().toLowerCase();
+  const prof = HT.project();
+  return rows.filter((r) => {
+    if (F.kind && (r.kind || 'hackathon') !== F.kind) return false;
+    if (F.mode === 'online' && r.mode !== 'online') return false;
+    if (F.mode === 'india' && r.mode === 'online') return false;
+    if (F.city && r.city !== F.city) return false;
+    if (F.week && !(r.deadline && Date.parse(r.deadline) - now <= 7 * HT.DAY)) return false;
+    if (F.fit && !HT.matchOf(r, prof)) return false;
+    const s = st[r.id] || '';
+    if (F.status === '__none' && s) return false;
+    if (F.status === '__any' && !s) return false;
+    if (F.status && !F.status.startsWith('__') && s !== F.status) return false;
+    if (q && ![r.name, r.org, r.themes, r.city].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+window.HT.visibleRows = visibleRows;
+
+async function saveStatus(id, status) {
+  const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+  await db.doc(`data/users/${await user.id()}/tracker/status/${encodeURIComponent(id)}`).set({ status, at: new Date().toISOString() });
 }
 
-// ---------- Start ----------
-function ago(t) {
-  const h = Math.round((Date.now() - t) / 3600000);
-  if (h < 1) return 'less than an hour ago';
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function link(text, url, cls) {
+  if (!HT.isHttp(url)) return el('span', cls, text);
+  const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a;
+}
+// Timetable bands for the list.
+function band(r, now) {
+  if (!r.deadline) return { key: 'z', label: 'No deadline listed' };
+  const days = (Date.parse(r.deadline) - now) / HT.DAY;
+  if (days < 3) return { key: 'a', label: 'Closing in the next 3 days', hot: true };
+  if (days < 7) return { key: 'b', label: 'Closing this week' };
+  if (days < 14) return { key: 'c', label: 'Closing next week' };
+  const d = new Date(r.deadline);
+  return { key: 'd' + d.getFullYear() + String(d.getMonth()).padStart(2, '0'), label: 'Closing in ' + d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) };
 }
 
-async function start() {
-  fillControls();
-  bindControls();
-  $('#view').innerHTML = '<div class="empty"><p>Loading open events…</p></div>';
+dash.draw('rows', (tbody) => {
+  const h = dash.data('hackathons');
+  const msg = (text) => { const tr = el('tr'); const td = el('td', 'ht-empty', text); td.colSpan = 6; tr.append(td); tbody.replaceChildren(tr); };
+  if (h.status !== 'ok') { msg(h.status === 'error' ? 'The list didn’t load. Reload the page to try again.' : 'Loading events…'); return; }
+  const rows = visibleRows();
+  if (!rows.length) { msg('Nothing matches these filters. Try clearing one, or switch to All.'); return; }
+  const st = HT.statusMap(), prof = HT.project(), now = Date.now();
+  const out = [];
+  let lastBand = null;
+  const counts = {};
+  for (const r of rows) { const b = band(r, now); counts[b.key] = (counts[b.key] || 0) + 1; }
+  for (const r of rows) {
+    const b = band(r, now);
+    if (b.key !== lastBand) {
+      lastBand = b.key;
+      const g = el('tr', 'grp' + (b.hot ? ' hot' : '')); const th = el('th', '', b.label); th.colSpan = 6;
+      th.append(el('span', 'num', String(counts[b.key]))); g.append(th); out.push(g);
+    }
+    const tr = el('tr', 'ev');
+    tr.dataset.key = r.id;
+    const s = st[r.id] || '';
+    if (s) tr.classList.add('is-' + s);
+
+    const c1 = el('td', 'c-name');
+    c1.append(link(r.name, r.url, 'ht-name'));
+    const meta = el('div', 'ht-meta');
+    if (r.org) meta.append(r.org + ' · ');
+    String(r.links || '').split(' ').filter(Boolean).forEach((l, i) => {
+      const cut = l.indexOf('|');
+      if (i) meta.append(', ');
+      meta.append(link(l.slice(0, cut), l.slice(cut + 1)));
+    });
+    c1.append(meta);
+    if (r.themes) c1.append(el('div', 'ht-themes', r.themes));
+    const tags = el('div', 'ht-tags');
+    const m = HT.matchOf(r, prof);
+    if (m) tags.append(el('span', 'ht-chip match', 'Matches: ' + m.join(', ')));
+    if (r.kind && r.kind !== 'hackathon') tags.append(el('span', 'ht-chip kind', r.kind === 'ideathon' ? 'Ideathon' : 'Workshop'));
+    if (tags.childNodes.length) c1.append(tags);
+
+    const c2 = el('td', 'c-where');
+    const w = el('span', 'ht-where');
+    w.append(el('span', 'ht-dot ' + (r.scope || (r.mode === 'online' ? 'online-intl' : 'offline'))));
+    w.append(r.mode === 'online' ? (r.scope === 'online-india' ? 'Online, India' : 'Online, international') : (r.mode === 'hybrid' ? 'Hybrid, ' : 'In person, ') + (r.city || 'India'));
+    c2.append(w);
+
+    const c3 = el('td', 'c-due');
+    if (r.deadline) {
+      const days = Math.floor((Date.parse(r.deadline) - now) / HT.DAY);
+      const due = el('div', 'ht-due' + (days <= 0 ? ' today' : days <= 3 ? ' soon' : days <= 7 ? ' week' : ''));
+      if (days <= 0) due.append(el('span', 'ht-due-n', 'Today'));
+      else { due.append(el('span', 'ht-due-n', String(days))); due.append(el('span', 'ht-due-u', days === 1 ? 'day left' : 'days left')); }
+      c3.append(due, el('div', 'ht-meta num', HT.fmtDate(r.deadline)));
+    } else c3.append(el('span', 'ht-meta', 'See site'));
+
+    const c4 = el('td', 'c-dates num');
+    if (r.start && r.end) c4.textContent = HT.fmtDate(r.start) === HT.fmtDate(r.end) ? HT.fmtDate(r.end) : HT.fmtDate(r.start) + ' – ' + HT.fmtDate(r.end);
+    else if (r.end) c4.textContent = 'Ends ' + HT.fmtDate(r.end);
+
+    const c5 = el('td', 'c-prize num', r.prize || '');
+
+    const c6 = el('td', 'c-status');
+    const sel = el('select', 'ht-status' + (s ? ' has' : ''));
+    sel.setAttribute('aria-label', 'My status for ' + r.name);
+    sel.append(new Option('Set status', ''), ...HT.STATUSES.map((x) => new Option(x[0].toUpperCase() + x.slice(1), x)));
+    sel.value = s;
+    sel.addEventListener('change', () => { sel.classList.toggle('has', !!sel.value); saveStatus(r.id, sel.value); });
+    c6.append(sel);
+
+    tr.append(c1, c2, c3, c4, c5, c6);
+    out.push(tr);
+  }
+  tbody.replaceChildren(...out);
+});
+
+dash.draw('count', (span) => {
+  const rows = visibleRows();
+  span.textContent = rows ? `${rows.length} shown` : '—';
+});
+
+dash.draw('city', (sel) => {
+  const rows = HT.openRows() || [];
+  const counts = {};
+  for (const r of rows) if (r.mode !== 'online' && r.city) counts[r.city] = (counts[r.city] || 0) + 1;
+  const cities = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  sel.replaceChildren(new Option('Any city', ''), ...cities.map((c) => new Option(`${c} (${counts[c]})`, c)));
+  sel.value = HT.filters.city;
+});
+
+function redraw() { dash.draw('rows'); dash.draw('count'); dash.draw('cal'); }
+window.HT.redraw = redraw;
+function seg(attr, key) {
+  document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    HT.filters[key] = b.getAttribute(attr);
+    document.querySelectorAll(`[${attr}]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    redraw();
+  }));
+}
+seg('data-kind', 'kind');
+seg('data-mode', 'mode');
+document.querySelectorAll('#f-city').forEach((s) => s.addEventListener('change', () => { HT.filters.city = s.value; redraw(); }));
+document.querySelectorAll('#f-status').forEach((s) => s.addEventListener('change', () => { HT.filters.status = s.value; redraw(); }));
+for (const [id, key] of [['f-week', 'week'], ['f-fit', 'fit']]) {
+  document.querySelectorAll('#' + id).forEach((c) => c.addEventListener('change', () => { HT.filters[key] = c.checked; redraw(); }));
+}
+document.querySelectorAll('#f-q').forEach((i) => i.addEventListener('input', () => { HT.filters.q = i.value; redraw(); }));
+
+// ---------- My project: idea text + categories, saved on this device ----------
+const ideaBox = () => document.getElementById('proj-idea');
+const catBoxes = () => [...document.querySelectorAll('[data-cat]')];
+const openBox = () => document.getElementById('proj-open');
+function showProject(p) {
+  const box = ideaBox();
+  if (box && document.activeElement !== box) box.value = p.idea || '';
+  for (const c of catBoxes()) c.checked = p.categories.includes(c.dataset.cat);
+  const o = openBox(); if (o) o.checked = p.open !== false;
+}
+function readForm() {
+  return {
+    idea: (ideaBox() && ideaBox().value || '').trim(),
+    categories: catBoxes().filter((c) => c.checked).map((c) => c.dataset.cat),
+    open: openBox() ? openBox().checked : true,
+  };
+}
+function editLive() { HT.live = readForm(); HT.redraw(); dash.draw('projstate'); dash.draw('matchline'); }
+
+catBoxes().forEach((c) => c.addEventListener('change', editLive));
+document.querySelectorAll('#proj-open').forEach((c) => c.addEventListener('change', editLive));
+document.querySelectorAll('#proj-idea').forEach((t) => t.addEventListener('input', () => { HT.live = readForm(); dash.draw('projstate'); }));
+document.querySelectorAll('#proj-detect').forEach((b) => b.addEventListener('click', () => {
+  const found = HT.detect(ideaBox() ? ideaBox().value : '');
+  for (const c of catBoxes()) c.checked = found.includes(c.dataset.cat);
+  editLive();
+}));
+document.querySelectorAll('#proj-save').forEach((b) => b.addEventListener('click', async () => {
+  const p = readForm();
+  const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+  HT.live = null;
+  await db.doc(`data/users/${await user.id()}/project`).set({ idea: p.idea, categories: p.categories.join(','), open: p.open, at: new Date().toISOString() });
+  document.querySelectorAll('#proj-saved').forEach((x) => { x.hidden = false; setTimeout(() => { x.hidden = true; }, 1600); });
+}));
+
+let projShown = false;
+dash.onData(() => {
+  if (HT.live) return; // don't overwrite edits in progress
+  const saved = HT.savedProject();
+  if (!projShown || saved) { showProject(saved || HT.EMPTY); projShown = true; }
+});
+
+dash.draw('projstate', (s) => {
+  const saved = HT.savedProject();
+  const names = HT.project().categories.map((c) => HT.CAT_LABEL[c] || c).join(', ');
+  if (HT.live) s.textContent = `${names || 'no categories picked'} · not saved yet`;
+  else s.textContent = saved && names ? names : 'Optional · pick what you build to see matching events';
+});
+
+// ---------- Calendar ----------
+const now0 = new Date();
+HT.cal = { y: now0.getFullYear(), m: now0.getMonth(), view: 'event', scopes: new Set(['offline', 'online-india', 'online-intl']) };
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const scopeOf = (r) => r.scope || (r.mode === 'online' ? 'online-intl' : 'offline');
+const SCOPE_TEXT = { offline: 'In person, India', 'online-india': 'Online, India', 'online-intl': 'Online, international' };
+
+function placements(r) {
+  const out = [];
+  const local = (s) => { const d = new Date(s); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  if (HT.cal.view === 'deadline') { if (r.deadline) out.push({ date: local(r.deadline), label: 'apply by' }); return out; }
+  if (r.start && r.end) {
+    const s = local(r.start), e = local(r.end);
+    const days = Math.round((e - s) / HT.DAY);
+    if (days < 0) out.push({ date: e, label: '' });
+    else if (days <= 3) for (let i = 0; i <= days; i++) out.push({ date: new Date(s.getFullYear(), s.getMonth(), s.getDate() + i), label: days ? `day ${i + 1}` : '' });
+    else { out.push({ date: s, label: 'starts' }); out.push({ date: e, label: 'ends' }); }
+  } else if (r.end) out.push({ date: local(r.end), label: 'ends' });
+  else if (r.deadline) out.push({ date: local(r.deadline), label: 'apply by' });
+  return out;
+}
+
+dash.draw('calmonth', (h) => {
+  h.textContent = new Date(HT.cal.y, HT.cal.m, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+});
+
+dash.draw('cal', (grid) => {
+  const rows = HT.visibleRows ? HT.visibleRows() : null;
+  if (!rows) { grid.textContent = dash.data('hackathons').status === 'error' ? 'The calendar didn’t load. Reload the page to try again.' : 'Loading…'; return; }
+  const st = HT.statusMap();
+  const byDay = {};
+  for (const r of rows) {
+    const sc = scopeOf(r);
+    if (!HT.cal.scopes.has(sc)) continue;
+    for (const p of placements(r)) (byDay[dayKey(p.date)] ||= []).push({ r, sc, label: p.label });
+  }
+  const first = new Date(HT.cal.y, HT.cal.m, 1);
+  const startOffset = (first.getDay() + 6) % 7; // Monday first
+  const start = new Date(HT.cal.y, HT.cal.m, 1 - startOffset);
+  const last = new Date(HT.cal.y, HT.cal.m + 1, 0);
+  const cells = Math.ceil((startOffset + last.getDate()) / 7) * 7;
+  const todayKey = dayKey(new Date());
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const narrow = window.innerWidth <= 640;
+  const kids = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => { const x = document.createElement('div'); x.className = 'ht-dow'; x.textContent = d; return x; });
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const k = dayKey(d);
+    const evs = (byDay[k] || []).sort((a, b) => (st[b.r.id] ? 1 : 0) - (st[a.r.id] ? 1 : 0));
+    const cell = document.createElement('div');
+    cell.className = 'ht-day' + (d.getMonth() !== HT.cal.m ? ' out' : '') + (k === todayKey ? ' today' : '') + (d < t0 ? ' past' : '') + (evs.length ? '' : ' empty');
+    const num = document.createElement('span');
+    num.className = 'ht-dnum';
+    num.textContent = narrow ? d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) : String(d.getDate());
+    cell.append(num);
+    for (const { r, sc, label } of evs) {
+      const a = document.createElement(HT.isHttp(r.url) ? 'a' : 'span');
+      a.className = 'ht-ev ' + sc + (st[r.id] ? ' mine' : '');
+      if (a.tagName === 'A') { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; }
+      a.setAttribute('aria-label', `${r.name}, ${SCOPE_TEXT[sc]}${r.city ? ', ' + r.city : ''}${label ? ', ' + label : ''}`);
+      const dot = document.createElement('span'); dot.className = 'ht-dot ' + sc;
+      const t = document.createElement('span'); t.className = 't'; t.textContent = r.name;
+      a.append(dot, t);
+      if (label) { const s = document.createElement('small'); s.textContent = label; a.append(s); }
+      cell.append(a);
+    }
+    kids.push(cell);
+  }
+  grid.replaceChildren(...kids);
+});
+
+document.querySelectorAll('[data-cal-step]').forEach((b) => b.addEventListener('click', () => {
+  const step = +b.dataset.calStep;
+  if (step === 0) { const n = new Date(); HT.cal.y = n.getFullYear(); HT.cal.m = n.getMonth(); }
+  else { const d = new Date(HT.cal.y, HT.cal.m + step, 1); HT.cal.y = d.getFullYear(); HT.cal.m = d.getMonth(); }
+  dash.draw('calmonth'); dash.draw('cal');
+}));
+document.querySelectorAll('[data-calview]').forEach((b) => b.addEventListener('click', () => {
+  HT.cal.view = b.dataset.calview;
+  document.querySelectorAll('[data-calview]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  dash.draw('cal');
+}));
+document.querySelectorAll('[data-scope]').forEach((c) => c.addEventListener('change', () => {
+  if (c.checked) HT.cal.scopes.add(c.dataset.scope); else HT.cal.scopes.delete(c.dataset.scope);
+  dash.draw('cal');
+}));
+window.addEventListener('resize', (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => dash.draw('cal'), 200); }; })());
+
+// ---------- Load the events ----------
+(async () => {
   try {
     const res = await fetch('hackathons.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error(res.status);
-    state.events = await res.json();
+    if (!res.ok) throw new Error(String(res.status));
+    const rows = await res.json();
     const meta = await fetch('meta.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (meta?.updated) $('#updated').textContent = `Updated ${ago(Date.parse(meta.updated))}`;
+    window.HR_LOADED(rows, meta);
   } catch {
-    $('#view').innerHTML = '<div class="empty"><p>Couldn’t load the list right now.</p><p class="hint">Check your connection and reload.</p></div>';
-    return;
+    window.HR_FAILED();
   }
-  render();
-  openFromHash();
-}
+})();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-start();

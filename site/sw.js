@@ -1,7 +1,7 @@
 // HackRadar offline support: the page itself is kept for offline use, and the
 // event list is always fetched fresh first, falling back to the last copy.
-const CACHE = 'hackradar-v1';
-const SHELL = ['./', 'style.css', 'app.js', 'logic.js', 'icon.svg', 'manifest.webmanifest', 'va.js'];
+const CACHE = 'hackradar-v2';
+const SHELL = ['./', 'style.css', 'app.js', 'icon.svg', 'manifest.webmanifest', 'va.js'];
 const FRESH = /\/(hackathons|meta)\.json$/;
 
 self.addEventListener('install', (e) => {

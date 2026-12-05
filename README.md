@@ -12,11 +12,12 @@ HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and M
 
 ## The website
 
-- Every open event, sorted by application deadline, with search and filters for where (online worldwide, online India, in person in India), type (hackathon, ideathon, workshop) and topic.
-- Tap an event to see its deadline, dates, place, prize and themes without leaving the site. **Open on Unstop →** (or Devfolio, Devpost, MLH) opens the event in your own browser, where you're already signed in.
-- A calendar with each event on its application deadline.
-- Mark events Interested, Applied or Not for me. **My list** keeps them, on your device only.
-- **Your topics** (optional): pick what you build and matching events get a ★ and go first.
+- **List:** every open event grouped like a timetable (closing in the next 3 days, this week, next week, then by month), with big "days left" numbers that turn gold and red as the deadline gets close.
+- **Filters:** hackathons, ideathons or workshops; anywhere, online or in person; city; your status; closing this week; search.
+- **My project** (optional): describe your idea, let it pick categories, and events that match get a "Matches" tag and their own filter.
+- **My status:** mark events Interested, Applied, Shortlisted, Rejected or Going. Saved on your device only.
+- **Calendar:** event days or apply-by dates, colour-coded by in person, online India and online international.
+- Event names open the event's own page in your browser, where you're already signed in.
 - Install it on your phone with "Add to Home screen". The last list still opens offline.
 - The list refreshes itself every 12 hours (a GitHub Action reruns the script).
 - Visits are counted anonymously with Vercel Web Analytics. No cookies, no accounts.
@@ -26,7 +27,6 @@ Run your own copy (for changing the code):
 ```
 npm run fetch   # writes site/hackathons.json
 npm run dev     # http://localhost:3030
-npm test
 ```
 
 ## The fetch script

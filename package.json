@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "fetch": "node fetch.mjs site/hackathons.json",
-    "test": "node --test tests/logic.test.mjs",
     "dev": "node serve.mjs"
   }
 }
