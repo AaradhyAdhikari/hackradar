@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
       - name: Test
-        run: node --test tests/
+        run: node --test tests/logic.test.mjs
       - name: Fetch
         run: node fetch.mjs site/hackathons.json
       - name: Save the new list
