@@ -112,11 +112,21 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
 /* List */
 .ht-wrap { overflow-x: auto; }
 .ht-table { width: 100%; border-collapse: collapse; }
+/* Fixed column widths: long text wraps, so the status column is never pushed off the screen. */
+@media (min-width: 901px) {
+  .ht-table { table-layout: fixed; }
+  .ht-table th:nth-child(2) { width: 168px; }
+  .ht-table th:nth-child(3) { width: 108px; }
+  .ht-table th:nth-child(4) { width: 112px; }
+  .ht-table th:nth-child(5) { width: 112px; }
+  .ht-table th:nth-child(6) { width: 136px; }
+  .ht-table .ht-status { width: 100%; }
+}
 .ht-table thead th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); padding: 0 var(--s2) var(--s2); white-space: nowrap; }
 .ht-table tr.grp th { text-align: left; padding: var(--s5) var(--s2) var(--s2); font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); border-bottom: 1px solid var(--color-fg); }
 .ht-table tr.grp th span { color: var(--color-fg-muted); font-weight: 400; margin-left: 6px; }
 .ht-table tr.grp.hot th { color: var(--color-bad); border-bottom-color: var(--color-bad); }
-.ht-table td { padding: var(--s3) var(--s2); border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
+.ht-table td { padding: var(--s3) var(--s2); border-bottom: 1px solid var(--color-border-line); vertical-align: top; overflow-wrap: anywhere; }
 .ht-table tbody tr.ev:hover td { background: color-mix(in srgb, var(--teal) 5%, transparent); }
 .ht-table tr.is-applied td, .ht-table tr.is-shortlisted td, .ht-table tr.is-going td { background: color-mix(in srgb, var(--color-ok) 7%, transparent); }
 .ht-table tr.is-rejected td { opacity: .5; }
@@ -130,7 +140,7 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
 .ht-chip.kind { background: var(--color-panel); }
 .ht-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .ht-dot.offline { background: var(--c-offline); } .ht-dot.online-india { background: var(--c-india); } .ht-dot.online-intl { background: var(--c-intl); }
-.ht-where { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ht-where { display: inline-flex; align-items: baseline; gap: 6px; }
 .ht-due { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .ht-due-n { font-family: var(--font-anthropic-serif); font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 .ht-due-u { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
@@ -140,11 +150,11 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
 .ht-status { font: inherit; font-size: var(--cds-font-size-caption); padding: 5px 8px; border-radius: 8px; border: 1px solid var(--color-border-line); background: var(--color-bg); color: var(--color-fg); min-height: 32px; }
 .ht-status.has { border-color: var(--teal); color: var(--teal); font-weight: var(--cds-font-weight-medium); }
 .ht-empty { color: var(--color-fg-muted); padding: var(--s6) var(--s2); text-align: center; }
-@media (max-width: 640px) {
-  .ht-bar { padding: var(--s4) var(--s4) 0; }
+/* Cards instead of a table on phones and narrow windows. */
+@media (max-width: 900px) {
   .ht-table thead { display: none; }
   .ht-table, .ht-table tbody, .ht-table tr, .ht-table td, .ht-table th { display: block; width: 100%; box-sizing: border-box; }
-  .ht-table tr.ev { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--color-border-line); }
+  .ht-table tr.ev { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--color-border-line); }
   .ht-table tr.ev td { border: 0; padding: 2px 0; }
   .ht-table tr.ev td.c-name { grid-column: 1 / -1; }
   .ht-table tr.ev td.c-due { grid-column: 2; grid-row: 2 / span 3; text-align: right; }
@@ -153,6 +163,9 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
   .ht-table tr.ev td.c-status { grid-column: 1 / -1; padding-top: var(--s2); }
   .ht-table tr.ev td.c-dates:empty, .ht-table tr.ev td.c-prize:empty { display: none; }
   .ht-themes { white-space: normal; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+}
+@media (max-width: 640px) {
+  .ht-bar { padding: var(--s4) var(--s4) 0; }
   .ht-count { margin-left: 0; width: 100%; }
   .ht-search { width: 100%; }
 }
