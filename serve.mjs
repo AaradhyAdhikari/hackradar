@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { memoryStore, respond } from './teams.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'site');
 const PORT = Number(process.env.PORT) || 3030;
@@ -12,8 +13,18 @@ const TYPES = {
   '.png': 'image/png',
 };
 
+const teams = memoryStore(); // teams last until this preview stops
+async function api(req, res) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const r = await respond(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), teams);
+  res.writeHead(r.status, Object.fromEntries(r.headers));
+  res.end(await r.text());
+}
+
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (path === '/api/team') { await api(req, res); return; }
   const file = normalize(join(ROOT, path.endsWith('/') ? `${path}index.html` : path));
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
   try {

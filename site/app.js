@@ -1,7 +1,7 @@
 // HackRadar: the Hackathon tracker dashboard's own scripts, running on a plain website.
 // The small `dash` / `claude` stand-in below replaces what claude.ai gives the dashboard:
 // the event list comes from hackathons.json, and each visitor's statuses and project are
-// kept in this browser (localStorage), never sent anywhere.
+// kept in this browser (localStorage). Only teams (teams.js) are kept on the site's server.
 (function () {
   'use strict';
 
@@ -84,7 +84,16 @@
       changed();
     },
   };
+  // Events of your teams that aren't in the list (any more).
+  let extra = [];
+  function addExtra(rows) {
+    const have = new Set(rows.map((r) => r.id));
+    for (const e of extra) if (!have.has(e.id)) rows.push({ themes: '', categories: '', prize: '', country: '', links: e.url ? `Listing|${e.url}` : '', ...e });
+  }
+  window.HR_CHANGED = changed;
+  window.HR_EXTRA = (events) => { extra = [...events, ...extra.filter((x) => !events.some((e) => e.id === x.id))]; if (sets.hackathons.status === 'ok') addExtra(sets.hackathons.data); };
   window.HR_LOADED = (rows, meta) => {
+    addExtra(rows);
     // Events you track: refresh the saved copies, and bring back any that left the list.
     const st = store.get('statuses', {}), kept = store.get('tracked', {}), next = {};
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -291,7 +300,7 @@ function dueOf(x) {
   return { start, end, due };
 }
 HT.stagesOf = (r) => {
-  const list = [...(r.stages || []), ...HR_DATES.of(r.id).map((x, i) => ({ ...x, mine: i + 1 }))].map((x) => ({ ...x, ...dueOf(x) }));
+  const list = [...(r.stages || []), ...HR_DATES.of(r.id).map((x, i) => ({ ...x, mine: i + 1 })), ...HRTeams.datesOf(r.id)].map((x) => ({ ...x, ...dueOf(x) }));
   const add = (x) => list.push({ ...x, ...dueOf(x) });
   if (r.deadline && !list.some((x) => (x.k === 'reg' || x.k === 'submit') && sameDay(x.end, Date.parse(r.deadline)))) add({ n: 'Apply by', k: 'reg', s: r.deadline });
   const devpostOnly = r.sources === 'Devpost'; // there, start and end are the submission window
@@ -323,6 +332,7 @@ function trackBox(r) {
   const box = el('div', 'ht-track');
   const all = HT.stagesOf(r);
   const next = all.find((x) => !x.over);
+  const note = el('p', 'ht-err'); note.setAttribute('role', 'status');
   const ol = el('ol', 'ht-steps');
   for (const x of all) {
     const li = el('li', x.over ? 'over' : x === next ? 'next' : '');
@@ -330,10 +340,13 @@ function trackBox(r) {
     const line = el('span', 'ht-step-d num', whenText(x));
     line.append(el('b', '', leftText(x)));
     li.append(line);
-    if (x.mine) {
+    if (x.mine || x.team) {
       const del = el('button', 'ht-x', '×'); del.type = 'button';
       del.setAttribute('aria-label', `Remove ${x.n}`);
-      del.addEventListener('click', () => HR_DATES.save(r.id, HR_DATES.of(r.id).filter((_, i) => i + 1 !== x.mine)));
+      del.addEventListener('click', () => {
+        if (x.team) HRTeams.removeDate(x.team, x.id).catch((e) => { note.textContent = e.message; });
+        else HR_DATES.save(r.id, HR_DATES.of(r.id).filter((_, i) => i + 1 !== x.mine));
+      });
       li.append(del);
     }
     ol.append(li);
@@ -356,12 +369,17 @@ function trackBox(r) {
     e.preventDefault();
     if (!date.value) return;
     const [k, label] = ADDABLE[+what.value];
-    HR_DATES.save(r.id, [...HR_DATES.of(r.id), { n: (k === 'other' && name.value.trim()) || label, k, s: date.value }]);
+    const added = { n: (k === 'other' && name.value.trim()) || label, k, s: date.value };
+    const team = HRTeams.of(r.id)[0]; // in a team, everyone gets the date
+    if (!team) { HR_DATES.save(r.id, [...HR_DATES.of(r.id), added]); return; }
+    HRTeams.addDate(team.id, added).catch((err) => { note.textContent = err.message; });
   });
   const open = el('button', 'ht-btn', '+ Add a date'); open.type = 'button';
   open.addEventListener('click', () => { form.hidden = false; open.hidden = true; what.focus(); });
-  foot.append(open, form);
+  foot.append(open, form, note);
   box.append(foot);
+  const teams = HRTeams.panel(r);
+  if (teams) box.append(teams);
   return box;
 }
 

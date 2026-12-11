@@ -212,6 +212,27 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
   .ht-steps li::before { top: 3px; left: -6px; }
 }
 
+/* Teams */
+.ht-join { border: 1px solid var(--teal); border-radius: var(--r); background: var(--color-panel); padding: var(--s4); }
+.ht-join p { margin: 0 0 var(--s3); }
+.ht-teams { margin-top: var(--s3); display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
+.ht-team { width: 100%; border: 1px solid var(--color-border-line); border-radius: var(--r); background: var(--color-panel); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.ht-mine .ht-team { background: var(--color-bg); }
+.ht-team h3 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); overflow-wrap: anywhere; }
+.ht-team-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.ht-team-top .ht-status { width: auto; flex: none; }
+.ht-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); font-size: var(--cds-font-size-caption); }
+.ht-people li { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px 12px; overflow-wrap: anywhere; }
+.ht-people b { font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); }
+.ht-people b.v-in { color: var(--color-ok); } .ht-people b.v-maybe { color: var(--gold); } .ht-people b.v-out { color: var(--color-bad); }
+.ht-people .ht-x { padding: 2px 4px; margin-right: -6px; }
+.ht-teamform { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.ht-teamform .ht-input { font-size: var(--cds-font-size-caption); }
+.ht-btn.quiet { color: var(--color-fg-muted); border-color: transparent; background: transparent; }
+.ht a.ht-btn { text-decoration: none; }
+.ht-err { margin: 0; }
+.ht-err:empty { display: none; }
+
 /* Calendar */
 .ht-cal { display: flex; flex-direction: column; gap: var(--s3); }
 .ht-cal-bar { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }

@@ -17,6 +17,7 @@ HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and M
 - **My project** (optional): describe your idea, let it pick categories, and events that match get a "Matches" tag and their own filter.
 - **My status:** mark events Interested, Applied, Shortlisted, Rejected or Going. Saved on your device only.
 - **Stage tracker:** mark an event Interested (or Applied, Shortlisted, Going) and all its dates appear under it: submission, shortlist, final, results, with days left. If the organiser hasn't listed a date, add it yourself. **My tracker** puts the dates of every event you marked in one list, and keeps them after applications close.
+- **Teams:** make a team for any event you track and send the invite link (WhatsApp or copied). Everyone votes In, Maybe or Out and shares one status and the dates. A different team for each event, no sign-up: anyone with the link can join, and whoever made the team can remove people or make a new link.
 - **Date filter:** only show events whose apply-by date or event day is on or after a date you pick.
 - **Calendar:** event days or apply-by dates, colour-coded by in person, online India and online international.
 - Event names open the event's own page in your browser, where you're already signed in.
@@ -29,8 +30,12 @@ Run your own copy (for changing the code):
 ```
 npm run fetch   # writes site/hackathons.json
 npm run dev     # http://localhost:3030
-npm test        # tests for the stage dates
+npm test        # tests for the stage dates and the teams
 ```
+
+### Switching teams on
+
+Teams need a small Redis database. On Vercel: open the project, **Storage**, add **Upstash for Redis** (free plan), connect it to the project, then redeploy. Vercel sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself. Without them the website works as usual and the team buttons stay hidden. The local preview keeps teams in memory.
 
 ## The fetch script
 
