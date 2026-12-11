@@ -3,9 +3,10 @@
 // marks "good fit for Novi", and writes hackathons.json next to this file.
 // Run: node fetch.mjs        (Node 18+, no packages, no API keys)
 
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { addStages, carryClosed } from './stages.mjs';
 
 // Where to write: `node fetch.mjs site/hackathons.json` for the website, else next to this file.
 const OUT = process.argv[2] ? resolve(process.argv[2]) : join(dirname(fileURLToPath(import.meta.url)), 'hackathons.json');
@@ -264,6 +265,14 @@ if (!rows.length) {
   console.error('No events fetched, so the old list was kept.', counts);
   process.exit(1);
 }
+// Every stage of each event (submission, shortlist, final, results), read from its own page.
+let oldRows = [];
+try { if (existsSync(OUT)) oldRows = JSON.parse(readFileSync(OUT, 'utf8')); } catch { /* unreadable: start again */ }
+const carried = carryClosed(oldRows, rows);
+rows.unshift(...carried);
+const stages = await addStages(rows, oldRows);
+console.log(`Stage dates: read ${stages.read} pages, ${stages.failed} failed, ${rows.filter((r) => r.stages?.length).length} events have some. ${carried.length} closed events kept.`);
+
 writeFileSync(OUT, JSON.stringify(rows, null, 0).replace(/\},\{/g, '},\n{'));
 writeFileSync(META, JSON.stringify({ updated: new Date().toISOString(), kept: rows.length, sources: counts }, null, 2));
 console.log('Fetched:', counts);

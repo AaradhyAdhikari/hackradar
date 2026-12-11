@@ -60,6 +60,11 @@
               const m = store.get('statuses', {});
               if (obj.status) m[id] = obj.status; else delete m[id];
               store.set('statuses', m);
+              // Keep a copy of the event, so it stays in the tracker after it leaves the list.
+              const kept = store.get('tracked', {});
+              const row = sets.hackathons.data.find((r) => r.id === id);
+              if (!obj.status) delete kept[id]; else if (row) kept[id] = row;
+              store.set('tracked', kept);
             } else if (path.endsWith('/project')) {
               store.set('project', obj);
             }
@@ -69,7 +74,25 @@
       };
     },
   };
+  // Dates the visitor added to an event themselves: { <event id>: [{ n, k, s }] }.
+  window.HR_DATES = {
+    of: (id) => store.get('dates', {})[id] || [],
+    save(id, list) {
+      const all = store.get('dates', {});
+      if (list.length) all[id] = list; else delete all[id];
+      store.set('dates', all);
+      changed();
+    },
+  };
   window.HR_LOADED = (rows, meta) => {
+    // Events you track: refresh the saved copies, and bring back any that left the list.
+    const st = store.get('statuses', {}), kept = store.get('tracked', {}), next = {};
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const id of Object.keys(st)) {
+      if (byId.has(id)) next[id] = byId.get(id);
+      else if (kept[id]) { next[id] = { ...kept[id], closed: true }; rows.unshift(next[id]); }
+    }
+    store.set('tracked', next);
     sets.hackathons = { status: 'ok', data: rows };
     sets.meta = { status: 'ok', data: meta ? [meta] : [] };
     changed();
@@ -79,8 +102,10 @@
 
 // ---------- Shared state and helpers ----------
 window.HT = {
-  filters: { kind: 'hackathon', mode: 'all', city: '', status: '', week: false, fit: false, q: '' },
+  filters: { kind: 'hackathon', mode: 'all', city: '', status: '', week: false, fit: false, q: '', after: '', by: 'deadline' },
   STATUSES: ['interested', 'applied', 'shortlisted', 'rejected', 'going'],
+  TRACKED: ['interested', 'applied', 'shortlisted', 'going'], // statuses that show the stage tracker
+  isOpen: (r) => !r.closed && (!r.deadline || Date.parse(r.deadline) >= Date.now()),
   DAY: 86400000,
   isHttp: (u) => typeof u === 'string' && /^https?:\/\//i.test(u),
   fmtDate: (s) => s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '',
@@ -131,8 +156,8 @@ window.HT = {
   openRows() {
     const h = dash.data('hackathons');
     if (h.status !== 'ok') return null;
-    const now = Date.now();
-    return h.data.filter((r) => !r.deadline || Date.parse(r.deadline) >= now);
+    const st = this.statusMap(); // an event you track stays after applications close
+    return h.data.filter((r) => this.isOpen(r) || this.TRACKED.includes(st[r.id]));
   },
 };
 
@@ -140,7 +165,7 @@ dash.calc('summary', {
   inputs: ['hackathons', 'statuses', 'project'],
   fn: (hackathons, statuses, project) => {
     const now = Date.now();
-    const open = hackathons.filter((r) => !r.deadline || Date.parse(r.deadline) >= now);
+    const open = hackathons.filter(HT.isOpen);
     const st = {};
     for (const s of statuses) if (s.status) st[s.id] = s.status;
     const prof = HT.project();
@@ -150,7 +175,7 @@ dash.calc('summary', {
       works: open.filter((r) => r.kind === 'workshop').length,
       match: prof.categories.length ? open.filter((r) => HT.matchOf(r, prof)).length : null,
       week: open.filter((r) => r.deadline && Date.parse(r.deadline) - now <= 7 * 86400000).length,
-      applied: open.filter((r) => ['applied', 'shortlisted', 'going'].includes(st[r.id])).length,
+      applied: hackathons.filter((r) => ['applied', 'shortlisted', 'going'].includes(st[r.id])).length,
     }];
   },
 });
@@ -177,13 +202,15 @@ dash.draw('updated', (span) => {
   span.textContent = 'Updated ' + (h < 1 ? 'less than an hour ago' : h < 24 ? h + ' h ago' : Math.round(h / 24) + ' days ago') + '. ';
 });
 
-// ---------- Tabs: List / Calendar ----------
+// ---------- Tabs: List / My tracker / Calendar ----------
 function showTab(name) {
-  if (!['list', 'calendar'].includes(name)) name = 'list';
+  if (!['list', 'tracker', 'calendar'].includes(name)) name = 'list';
   document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
-  for (const id of ['list', 'calendar']) document.querySelectorAll('#' + id).forEach((p) => { p.hidden = id !== name; });
+  for (const id of ['list', 'tracker', 'calendar']) document.querySelectorAll('#' + id).forEach((p) => { p.hidden = id !== name; });
   if (name === 'calendar') { dash.draw('calmonth'); dash.draw('cal'); }
   if (name === 'list') { dash.draw('rows'); }
+  if (name === 'tracker') { dash.draw('tracker'); }
+  document.querySelectorAll('#filters').forEach((f) => { f.hidden = name === 'tracker'; });
   try { dash.setLink(name); } catch {}
 }
 window.HT.showTab = showTab;
@@ -208,7 +235,8 @@ function visibleRows() {
     if (F.mode === 'online' && r.mode !== 'online') return false;
     if (F.mode === 'india' && r.mode === 'online') return false;
     if (F.city && r.city !== F.city) return false;
-    if (F.week && !(r.deadline && Date.parse(r.deadline) - now <= 7 * HT.DAY)) return false;
+    if (F.after && !HT.onOrAfter(r, F.after, F.by)) return false;
+    if (F.week && !(HT.isOpen(r) && r.deadline && Date.parse(r.deadline) - now <= 7 * HT.DAY)) return false;
     if (F.fit && !HT.matchOf(r, prof)) return false;
     const s = st[r.id] || '';
     if (F.status === '__none' && s) return false;
@@ -235,8 +263,144 @@ function link(text, url, cls) {
   if (!HT.isHttp(url)) return el('span', cls, text);
   const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a;
 }
+function statusBox(r, s) {
+  const sel = el('select', 'ht-status' + (s ? ' has' : ''));
+  sel.setAttribute('aria-label', 'My status for ' + r.name);
+  sel.append(new Option('Set status', ''), ...HT.STATUSES.map((x) => new Option(x[0].toUpperCase() + x.slice(1), x)));
+  sel.value = s;
+  sel.addEventListener('change', () => { sel.classList.toggle('has', !!sel.value); saveStatus(r.id, sel.value); });
+  return sel;
+}
+
+// ---------- Stage tracker: every date of an event you marked ----------
+// A stage is { n: name, k: kind, s: start, e: end }; s and e are a full time, or just a day ('2027-01-05').
+const ADDABLE = [['submit', 'PPT / idea submission'], ['shortlist', 'Shortlist'], ['submit', 'Final submission'], ['event', 'Final hackathon'], ['result', 'Result day'], ['other', 'Something else']];
+const EXPECTED = { submit: 'submission', shortlist: 'shortlist', event: 'event day', result: 'result day' };
+function timeOf(x, endOfDay) {
+  if (!x) return NaN;
+  if (x.length !== 10) return Date.parse(x);
+  const [y, m, d] = x.split('-').map(Number);
+  return +(endOfDay ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d));
+}
+const midnight = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const sameDay = (a, b) => +midnight(a) === +midnight(b);
+// Forms are due by their end; everything else counts down to its start.
+function dueOf(x) {
+  const start = timeOf(x.s, !x.e), end = x.e ? timeOf(x.e, true) : start;
+  const due = x.k === 'reg' || x.k === 'submit' ? end : start;
+  return { start, end, due };
+}
+HT.stagesOf = (r) => {
+  const list = [...(r.stages || []), ...HR_DATES.of(r.id).map((x, i) => ({ ...x, mine: i + 1 }))].map((x) => ({ ...x, ...dueOf(x) }));
+  const add = (x) => list.push({ ...x, ...dueOf(x) });
+  if (r.deadline && !list.some((x) => (x.k === 'reg' || x.k === 'submit') && sameDay(x.end, Date.parse(r.deadline)))) add({ n: 'Apply by', k: 'reg', s: r.deadline });
+  const devpostOnly = r.sources === 'Devpost'; // there, start and end are the submission window
+  if (r.start && !devpostOnly && !list.some((x) => x.k === 'event' && sameDay(x.start, Date.parse(r.start)))) add({ n: r.kind === 'workshop' ? 'Workshop' : 'Event', k: 'event', s: r.start, e: r.end || '' });
+  const now = Date.now();
+  for (const x of list) x.over = x.end < now;
+  return list.filter((x) => Number.isFinite(x.due)).sort((a, b) => a.due - b.due);
+};
+// The first day of the event itself, as far as anyone has said.
+function eventDay(r) {
+  const own = HT.stagesOf(r).filter((x) => x.k === 'event');
+  if (own.length) return own[own.length - 1].start;
+  return r.end && !r.deadline ? Date.parse(r.end) : NaN;
+}
+HT.onOrAfter = (r, day, by) => (by === 'event' ? eventDay(r) : Date.parse(r.deadline || r.start || '')) >= timeOf(day);
+
+function whenText(x) {
+  if (x.k === 'reg' || x.k === 'submit') return (x.e ? 'by ' : '') + HT.fmtDate(x.due);
+  return sameDay(x.start, x.end) ? HT.fmtDate(x.start) : HT.fmtDate(x.start) + ' – ' + HT.fmtDate(x.end);
+}
+function leftText(x) {
+  if (x.over) return 'Done';
+  const days = Math.round((midnight(x.due) - midnight(Date.now())) / HT.DAY);
+  if (days < 0) return 'On now';
+  return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+}
+
+function trackBox(r) {
+  const box = el('div', 'ht-track');
+  const all = HT.stagesOf(r);
+  const next = all.find((x) => !x.over);
+  const ol = el('ol', 'ht-steps');
+  for (const x of all) {
+    const li = el('li', x.over ? 'over' : x === next ? 'next' : '');
+    li.append(el('span', 'ht-step-n', x.n));
+    const line = el('span', 'ht-step-d num', whenText(x));
+    line.append(el('b', '', leftText(x)));
+    li.append(line);
+    if (x.mine) {
+      const del = el('button', 'ht-x', '×'); del.type = 'button';
+      del.setAttribute('aria-label', `Remove ${x.n}`);
+      del.addEventListener('click', () => HR_DATES.save(r.id, HR_DATES.of(r.id).filter((_, i) => i + 1 !== x.mine)));
+      li.append(del);
+    }
+    ol.append(li);
+  }
+  if (all.length) box.append(ol);
+
+  const foot = el('div', 'ht-track-foot');
+  const missing = r.kind === 'workshop' ? [] : Object.keys(EXPECTED).filter((k) => !all.some((x) => x.k === k)).map((k) => EXPECTED[k]);
+  if (missing.length) foot.append(el('span', 'ht-meta', `Not announced on the listing yet: ${missing.join(', ')}.`));
+  const form = el('form', 'ht-addform');
+  form.hidden = true;
+  const what = el('select', 'dash-select'); what.setAttribute('aria-label', 'Which date');
+  ADDABLE.forEach(([, label], i) => what.append(new Option(label, String(i))));
+  const name = el('input', 'ht-input'); name.placeholder = 'Name it'; name.maxLength = 60; name.hidden = true; name.setAttribute('aria-label', 'Name of the date');
+  what.addEventListener('change', () => { name.hidden = ADDABLE[+what.value][0] !== 'other'; });
+  const date = el('input', 'ht-input'); date.type = 'date'; date.required = true; date.setAttribute('aria-label', 'Date');
+  const ok = el('button', 'ht-btn primary', 'Add'); ok.type = 'submit';
+  form.append(what, name, date, ok);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!date.value) return;
+    const [k, label] = ADDABLE[+what.value];
+    HR_DATES.save(r.id, [...HR_DATES.of(r.id), { n: (k === 'other' && name.value.trim()) || label, k, s: date.value }]);
+  });
+  const open = el('button', 'ht-btn', '+ Add a date'); open.type = 'button';
+  open.addEventListener('click', () => { form.hidden = false; open.hidden = true; what.focus(); });
+  foot.append(open, form);
+  box.append(foot);
+  return box;
+}
+
+// The My tracker tab: what's coming up across every event you track, then each event in full.
+dash.draw('tracker', (root) => {
+  const h = dash.data('hackathons');
+  if (h.status !== 'ok') { root.replaceChildren(el('p', 'ht-empty', h.status === 'error' ? 'The list didn’t load. Reload the page to try again.' : 'Loading…')); return; }
+  const st = HT.statusMap();
+  const mine = h.data.filter((r) => HT.TRACKED.includes(st[r.id]));
+  if (!mine.length) { root.replaceChildren(el('p', 'ht-empty', 'Nothing here yet. Set an event to Interested in the list, and all its dates show up here.')); return; }
+
+  const soon = mine.flatMap((r) => HT.stagesOf(r).filter((x) => !x.over).map((x) => ({ r, x }))).sort((a, b) => a.x.due - b.x.due);
+  const agenda = el('ol', 'ht-agenda');
+  for (const { r, x } of soon) {
+    const li = el('li');
+    const days = Math.round((midnight(x.due) - midnight(Date.now())) / HT.DAY);
+    const due = el('div', 'ht-due' + (days <= 0 ? ' today' : days <= 3 ? ' soon' : days <= 7 ? ' week' : ''));
+    if (days <= 0) due.append(el('span', 'ht-due-n', leftText(x)));
+    else due.append(el('span', 'ht-due-n', String(days)), el('span', 'ht-due-u', days === 1 ? 'day' : 'days'));
+    const body = el('div', 'ht-agenda-b');
+    body.append(el('div', 'ht-agenda-n', x.n));
+    const meta = el('div', 'ht-meta num'); meta.append(whenText(x) + ' · ', link(r.name, r.url)); body.append(meta);
+    li.append(due, body); agenda.append(li);
+  }
+  const nextDue = (r) => (HT.stagesOf(r).find((x) => !x.over) || { due: Infinity }).due;
+  const cards = [...mine].sort((a, b) => nextDue(a) - nextDue(b)).map((r) => {
+    const c = el('article', 'ht-mine');
+    const top = el('div', 'ht-mine-top'); const t = el('div');
+    t.append(link(r.name, r.url, 'ht-name')); if (r.org) t.append(el('div', 'ht-meta', r.org));
+    top.append(t, statusBox(r, st[r.id])); c.append(top, trackBox(r)); return c;
+  });
+  root.replaceChildren(
+    el('h2', 'ht-h2', 'Coming up'), soon.length ? agenda : el('p', 'ht-meta', 'No upcoming dates.'),
+    el('h2', 'ht-h2', mine.length === 1 ? 'The event you’re tracking' : `The ${mine.length} events you’re tracking`), ...cards);
+});
+
 // Timetable bands for the list.
 function band(r, now) {
+  if (!HT.isOpen(r)) return { key: '0', label: 'Applications closed, still in your tracker' };
   if (!r.deadline) return { key: 'z', label: 'No deadline listed' };
   const days = (Date.parse(r.deadline) - now) / HT.DAY;
   if (days < 3) return { key: 'a', label: 'Closing in the next 3 days', hot: true };
@@ -293,7 +457,8 @@ dash.draw('rows', (tbody) => {
     c2.append(w);
 
     const c3 = el('td', 'c-due');
-    if (r.deadline) {
+    if (!HT.isOpen(r)) c3.append(el('span', 'ht-meta', 'Closed'));
+    else if (r.deadline) {
       const days = Math.floor((Date.parse(r.deadline) - now) / HT.DAY);
       const due = el('div', 'ht-due' + (days <= 0 ? ' today' : days <= 3 ? ' soon' : days <= 7 ? ' week' : ''));
       if (days <= 0) due.append(el('span', 'ht-due-n', 'Today'));
@@ -308,15 +473,15 @@ dash.draw('rows', (tbody) => {
     const c5 = el('td', 'c-prize num', r.prize || '');
 
     const c6 = el('td', 'c-status');
-    const sel = el('select', 'ht-status' + (s ? ' has' : ''));
-    sel.setAttribute('aria-label', 'My status for ' + r.name);
-    sel.append(new Option('Set status', ''), ...HT.STATUSES.map((x) => new Option(x[0].toUpperCase() + x.slice(1), x)));
-    sel.value = s;
-    sel.addEventListener('change', () => { sel.classList.toggle('has', !!sel.value); saveStatus(r.id, sel.value); });
-    c6.append(sel);
+    c6.append(statusBox(r, s));
 
     tr.append(c1, c2, c3, c4, c5, c6);
     out.push(tr);
+    if (HT.TRACKED.includes(s)) {
+      tr.classList.add('has-track');
+      const t = el('tr', 'track'); const td = el('td'); td.colSpan = 6;
+      td.append(trackBox(r)); t.append(td); out.push(t);
+    }
   }
   tbody.replaceChildren(...out);
 });
@@ -351,6 +516,9 @@ document.querySelectorAll('#f-status').forEach((s) => s.addEventListener('change
 for (const [id, key] of [['f-week', 'week'], ['f-fit', 'fit']]) {
   document.querySelectorAll('#' + id).forEach((c) => c.addEventListener('change', () => { HT.filters[key] = c.checked; redraw(); }));
 }
+document.querySelectorAll('#f-by').forEach((s) => s.addEventListener('change', () => { HT.filters.by = s.value; if (HT.filters.after) redraw(); }));
+document.querySelectorAll('#f-after').forEach((i) => i.addEventListener('change', () => { HT.filters.after = i.value; document.getElementById('f-after-x').hidden = !i.value; redraw(); }));
+document.querySelectorAll('#f-after-x').forEach((b) => b.addEventListener('click', () => { document.getElementById('f-after').value = ''; HT.filters.after = ''; b.hidden = true; redraw(); }));
 document.querySelectorAll('#f-q').forEach((i) => i.addEventListener('input', () => { HT.filters.q = i.value; redraw(); }));
 
 // ---------- My project: idea text + categories, saved on this device ----------

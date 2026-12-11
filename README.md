@@ -16,6 +16,8 @@ HackRadar collects open and upcoming events from Devpost, Unstop, Devfolio and M
 - **Filters:** hackathons, ideathons or workshops; anywhere, online or in person; city; your status; closing this week; search.
 - **My project** (optional): describe your idea, let it pick categories, and events that match get a "Matches" tag and their own filter.
 - **My status:** mark events Interested, Applied, Shortlisted, Rejected or Going. Saved on your device only.
+- **Stage tracker:** mark an event Interested (or Applied, Shortlisted, Going) and all its dates appear under it: submission, shortlist, final, results, with days left. If the organiser hasn't listed a date, add it yourself. **My tracker** puts the dates of every event you marked in one list, and keeps them after applications close.
+- **Date filter:** only show events whose apply-by date or event day is on or after a date you pick.
 - **Calendar:** event days or apply-by dates, colour-coded by in person, online India and online international.
 - Event names open the event's own page in your browser, where you're already signed in.
 - Install it on your phone with "Add to Home screen". The last list still opens offline.
@@ -27,6 +29,7 @@ Run your own copy (for changing the code):
 ```
 npm run fetch   # writes site/hackathons.json
 npm run dev     # http://localhost:3030
+npm test        # tests for the stage dates
 ```
 
 ## The fetch script
@@ -35,6 +38,7 @@ npm run dev     # http://localhost:3030
 - Tags each event with topics such as AI, agriculture, health, fintech, climate, cyber or hardware (the `CATEGORIES` list).
 - Merges an event listed on two sites into one entry.
 - Tags each event as in person (India), online national (India) or online international.
+- Reads each event's own page (once a day) for its stage dates (`stages.mjs`), without AI. Check them on the event's page: organisers move them.
 - Writes `hackathons.json` sorted by application deadline, with name, links, mode, city and country, event dates, deadline, prize, themes and source. If every site fails, the old list is kept.
 
 ```

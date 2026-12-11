@@ -27,6 +27,8 @@
     <nav class="ht-tabs" role="tablist" aria-label="Views">
       <button type="button" class="ht-tab" role="tab" id="tab-list" data-tab="list" aria-selected="true" aria-controls="list">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>List</button>
+      <button type="button" class="ht-tab" role="tab" id="tab-tracker" data-tab="tracker" aria-selected="false" aria-controls="tracker">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h3M4 12h3M4 18h3M11 6h9M11 12h9M11 18h9"/></svg>My tracker</button>
       <button type="button" class="ht-tab" role="tab" id="tab-calendar" data-tab="calendar" aria-selected="false" aria-controls="calendar">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Calendar</button>
     </nav>
@@ -90,6 +92,15 @@
       <option value="rejected">Rejected</option>
       <option value="going">Going</option>
     </select>
+    <span class="ht-after">
+      <select id="f-by" class="dash-select" aria-label="Which date to filter by">
+        <option value="deadline">Apply by</option>
+        <option value="event">Event day</option>
+      </select>
+      <label for="f-after">from</label>
+      <input type="date" id="f-after" class="dash-select" aria-label="Only show events from this date">
+      <button type="button" class="ht-x" id="f-after-x" aria-label="Clear the date" hidden>×</button>
+    </span>
     <label class="ht-check"><input type="checkbox" id="f-fit"> Matches my project</label>
     <label class="ht-check"><input type="checkbox" id="f-week"> Closing this week</label>
     <input type="search" id="f-q" class="ht-input ht-search" placeholder="Search name, theme, organiser" aria-label="Search">
@@ -114,6 +125,8 @@
     </div>
   </section>
 
+  <section id="tracker" role="tabpanel" aria-labelledby="tab-tracker" data-draw="tracker" hidden></section>
+
   <section id="calendar" class="ht-cal" role="tabpanel" aria-labelledby="tab-calendar" hidden>
     <div class="ht-cal-bar">
       <button type="button" class="ht-btn icon" data-cal-step="-1" aria-label="Previous month"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -136,7 +149,7 @@
 
   <footer class="ht-foot">
     <p><span data-draw="updated"></span>Data from Devpost, Unstop, Devfolio and MLH, refreshed every 12 hours. Always check the event's own page before you apply.</p>
-    <p>Your project and statuses are saved on this device only. Visits are counted anonymously, no cookies. <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
+    <p>Your project, statuses and the dates you add are saved on this device only. Visits are counted anonymously, no cookies. <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
   </footer>
 </div>
 </main>
