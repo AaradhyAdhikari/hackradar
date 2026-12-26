@@ -270,3 +270,44 @@ textarea.ht-input { width: 100%; resize: vertical; line-height: 1.45; }
   .ht-tab, .ht-btn, .ht-seg button, .ht-cats label { transition: background-color 200ms ease-out, color 200ms ease-out, border-color 200ms ease-out; }
   .ht-proj-edit svg { transition: transform 200ms ease-out; }
 }
+
+/* Event dates and prize the listing doesn't give */
+.ht-table td.none { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+
+/* Who can enter, and the existing-project rule */
+.ht-rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ht-rule { font-size: 11.5px; line-height: 1.6; padding: 1px 8px; border-radius: 6px; background: var(--color-panel); color: var(--color-fg); white-space: nowrap; }
+.ht-mine .ht-rule { background: var(--color-bg); }
+.ht-rule.ex.unknown { color: var(--color-fg-muted); background: transparent; border: 1px dashed var(--color-border-line); }
+.ht-rule.ex.allowed { color: var(--color-ok); }
+.ht-rule.ex.build { color: var(--gold); }
+.ht-rule.ex.idea { color: var(--slate); }
+@media (prefers-color-scheme: dark) { .ht-rule.ex.idea { color: #8fb0e0; } }
+
+/* Account bar in the header */
+.ht-bar-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); margin-bottom: var(--s2); }
+.ht-acct { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px var(--s3); font-size: var(--cds-font-size-caption); color: var(--ink-muted); }
+.ht-acct-who { color: var(--ink-fg); font-weight: var(--cds-font-weight-medium); overflow-wrap: anywhere; }
+.ht-acct-st.bad { color: #ffb4ae; }
+.ht-acct-btn { font: inherit; color: var(--ink-fg); background: transparent; border: 1px solid color-mix(in srgb, var(--ink-fg) 40%, transparent); border-radius: 8px; padding: 5px 12px; cursor: pointer; min-height: 32px; }
+.ht-acct-btn:hover { background: var(--ink-2); }
+.ht-acct-note { flex-basis: 100%; text-align: right; }
+
+/* Sign-in box */
+.ht-dialog { border: 1px solid var(--color-border-line); border-radius: var(--r); background: var(--color-bg); color: var(--color-fg); padding: 0; width: min(440px, calc(100vw - 32px)); display: block; }
+.ht-dialog:not([open]) { display: none; }
+.ht-dialog::backdrop { background: rgb(0 0 0 / .5); }
+.ht-dlg-b { position: relative; padding: var(--s5); display: flex; flex-direction: column; gap: var(--s3); align-items: stretch; }
+.ht-dlg-b .ht-h2 { margin: 0; padding-right: 32px; }
+.ht-dlg-b .ht-meta { margin: 0; }
+.ht-dlg-x { position: absolute; top: 12px; right: 12px; font-size: 20px; }
+.ht-dlg-form { display: flex; flex-direction: column; gap: var(--s2); }
+.ht-dlg-b .ht-btn { justify-content: center; min-height: 38px; }
+.ht-dlg-or { text-align: center; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+
+/* Calendar export */
+.ht-export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s5); }
+.ht-cal .ht-export { margin: var(--s2) 0 0; }
+.ht-export .ht-meta { margin: 0; }
+.ht-btn:disabled { opacity: .55; cursor: default; }
+.ht-acct-btn.quiet { border-color: transparent; color: var(--ink-muted); }

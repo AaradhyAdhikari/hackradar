@@ -21,7 +21,10 @@
 <div class="ht">
   <header class="ht-bar" id="top">
     <div>
-      <h1>HackRadar</h1>
+      <div class="ht-bar-top">
+        <h1>HackRadar</h1>
+        <div class="ht-acct" id="account" aria-label="Your account" hidden></div>
+      </div>
       <p class="ht-counts"><b data-draw="total">—</b> hackathons, <b data-draw="ideas">—</b> ideathons and <b data-draw="works">—</b> workshops open. <span data-draw="matchline"></span><b class="hot" data-draw="week">—</b> close within a week, you've applied to <b data-draw="applied">—</b>.</p>
     </div>
     <nav class="ht-tabs" role="tablist" aria-label="Views">
@@ -146,15 +149,19 @@
       <label><input type="checkbox" data-scope="online-intl" checked><span class="ht-dot online-intl"></span>Online, international</label>
     </div>
     <div class="ht-grid" data-draw="cal"></div>
+    <div data-draw="calexport"></div>
     <p class="ht-meta">Click an event to open its website. Events longer than 4 days, mostly online submission windows, show on their first and last day.</p>
   </section>
 
   <footer class="ht-foot">
     <p><span data-draw="updated"></span>Data from Devpost, Unstop, Devfolio and MLH, refreshed every 12 hours. Always check the event's own page before you apply.</p>
-    <p>Your project, statuses and the dates you add are saved on this device only. If you make or join a team, its name, the names you type, votes, team status and dates are saved online for that team. Visits are counted anonymously, no cookies. <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
+    <p>You can browse without an account. Your project, statuses and the dates you add are saved on this device. If you sign in (with an emailed link or Google), they are also saved in your account so they sync across your devices: we keep your email address and what you save, and nothing else. Signing out takes them off this device, and Delete my data removes them from your account. If you make or join a team, its name, the names you type, votes, team status and dates are saved online for that team. Visits are counted anonymously, no cookies. <a href="https://github.com/AaradhyAdhikari/hackradar" target="_blank" rel="noopener">Open source on GitHub</a></p>
   </footer>
 </div>
 </main>
+<dialog id="signin" class="ht ht-dialog" aria-label="Sign in"></dialog>
+<script src="logic.js"></script>
+<script src="account.js"></script>
 <script src="va.js"></script>
 <script defer src="/_vercel/insights/script.js"></script>
 <script src="teams.js"></script>

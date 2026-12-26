@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { addStages, carryClosed } from './stages.mjs';
+import { rulesOf, mergeRules } from './rules.mjs';
 
 // Where to write: `node fetch.mjs site/hackathons.json` for the website, else next to this file.
 const OUT = process.argv[2] ? resolve(process.argv[2]) : join(dirname(fileURLToPath(import.meta.url)), 'hackathons.json');
@@ -56,7 +57,7 @@ async function devpost() {
         start, end, deadline: end, // Devpost: submit by the end of the submission period
         prize: /^\D*0$/.test(strip(h.prize_amount).replace(/\s/g, '')) ? '' : strip(h.prize_amount).replace(/\s/g, ''),
         themes: (h.themes || []).map((t) => t.name), org: h.organization_name || '',
-        text: '',
+        text: '', rules: {},
       });
     }
     if (!d.hackathons.length || page * 50 >= d.meta.total_count) break;
@@ -83,16 +84,24 @@ async function unstopList(opportunity, pick) {
         source: 'Unstop', kind, sid: `unstop-${h.id}`, name: h.title, url: `https://unstop.com/${h.public_url}`,
         mode: h.region === 'online' ? 'online' : h.region === 'hybrid' ? 'hybrid' : 'offline',
         city: a.city || '', country: a.country?.name || '',
-        start: null, end: iso(h.end_date), deadline: iso(rr.end_regn_dt || h.end_date),
+        start: null, end: iso(h.end_date), deadline: iso(rr.end_regn_dt || h.end_date), opens: iso(h.start_date),
         prize: cash ? `${cur === 'INR' ? '₹' : cur + ' '}${cash.toLocaleString('en-IN')}` : '',
         themes: [...new Set([...(h.required_skills || []).map((s) => s.skill), ...(h.workfunction || []).map((w) => w.name)])].slice(0, 8),
         org: h.organisation?.name || '', guessedThemes: true, // Unstop skill tags are auto-generated
         text: strip(h.details).slice(0, 3000),
+        rules: rulesOf({ text: strip(h.details), kind, ...unstopRuleFields(h) }),
       });
     }
     if (page >= d.last_page) break;
   }
   return out;
+}
+
+// Unstop's own fields: team size, and who is eligible ("Engineering Students", "Everyone can apply").
+export function unstopRuleFields(h) {
+  const rr = h.regnRequirements || {};
+  const eligible = (h.filters || []).filter((f) => /eligib/i.test(f.type || '')).map((f) => f.name).filter(Boolean);
+  return { min: rr.min_team_size ?? h.min_team_size, max: rr.max_team_size ?? h.max_team_size, eligible };
 }
 
 const unstop = () => unstopList('hackathons', (h) => (IDEA_WORDS.test(h.title) ? 'ideathon' : 'hackathon'));
@@ -121,6 +130,7 @@ async function devfolio() {
         themes: (h.themes || []).map((t) => t.name || t.theme?.name || t).filter((t) => typeof t === 'string'),
         org: h.hosted_by?.name || '',
         text: [h.tagline, strip(h.desc)].filter(Boolean).join(' ').slice(0, 3000),
+        rules: rulesOf({ text: strip(h.desc), min: hs.team_min, max: hs.team_size }),
       });
     }
   }
@@ -139,7 +149,7 @@ async function mlh() {
     mode: e.formatType === 'digital' ? 'online' : e.formatType === 'hybrid' ? 'hybrid' : 'offline',
     city: e.venueAddress?.city || e.location || '', country: e.venueAddress?.country === 'IN' ? 'India' : (e.venueAddress?.country || ''),
     start: iso(e.startsAt), end: iso(e.endsAt), deadline: null,
-    prize: '', themes: e.customFields?.hackathon_focus || [], org: e.organizationName || '', text: '',
+    prize: '', themes: e.customFields?.hackathon_focus || [], org: e.organizationName || '', text: '', rules: {},
   }));
 }
 
@@ -211,7 +221,8 @@ function merge(list) {
     prev.links.push({ source: e.source, url: e.url });
     // Keep event dates from one site: take both from the entry that has a real start date.
     if (e.start && e.end && !prev.start) { prev.start = e.start; prev.end = e.end; }
-    for (const f of ['city', 'country', 'start', 'end', 'deadline', 'prize', 'org']) if (!prev[f] && e[f]) prev[f] = e[f];
+    for (const f of ['city', 'country', 'start', 'end', 'deadline', 'opens', 'prize', 'org']) if (!prev[f] && e[f]) prev[f] = e[f];
+    prev.rules = mergeRules(prev.rules, e.rules);
     prev.themes = [...new Set([...prev.themes, ...e.themes])].slice(0, 10);
     prev.text = `${prev.text} ${e.text}`.slice(0, 4000);
     if (PRIORITY.indexOf(e.source) < PRIORITY.indexOf(prev.source)) { prev.source = e.source; prev.sid = e.sid; prev.url = e.url; }
@@ -254,8 +265,8 @@ const rows = merge(keep).map((e) => {
     sources: e.links.map((l) => l.source).join(', '),
     links: e.links.map((l) => `${l.source}|${l.url}`).join(' '),
     mode: e.mode, city: e.city, country: e.country,
-    start: e.start, end: e.end, deadline: e.deadline,
-    prize: e.prize, themes: e.themes.join(', '), org: e.org,
+    start: e.start, end: e.end, deadline: e.deadline, ...(e.opens ? { opens: e.opens } : {}),
+    prize: e.prize, rules: e.rules || {}, themes: e.themes.join(', '), org: e.org,
     fit: f.fit, fitWhy: f.fitWhy.join(', '),
   };
 }).sort((a, b) => (Date.parse(a.deadline || a.end || '2100-01-01') - Date.parse(b.deadline || b.end || '2100-01-01')));
@@ -271,6 +282,11 @@ try { if (existsSync(OUT)) oldRows = JSON.parse(readFileSync(OUT, 'utf8')); } ca
 const carried = carryClosed(oldRows, rows);
 rows.unshift(...carried);
 const stages = await addStages(rows, oldRows);
+// Rules the event's own page states fill in what the listing left out.
+for (const r of rows) {
+  r.rules = mergeRules(r.rules, r.pageRules);
+  if (!Object.keys(r.rules).length) delete r.rules;
+}
 console.log(`Stage dates: read ${stages.read} pages, ${stages.failed} failed, ${rows.filter((r) => r.stages?.length).length} events have some. ${carried.length} closed events kept.`);
 
 writeFileSync(OUT, JSON.stringify(rows, null, 0).replace(/\},\{/g, '},\n{'));

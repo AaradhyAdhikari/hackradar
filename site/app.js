@@ -15,6 +15,10 @@
     },
   };
   const sets = { hackathons: { status: 'loading', data: [] } };
+  // When each thing was last changed here, so this device and your account can be merged (logic.js).
+  const stamp = (key) => { const st = store.get('stamps', {}); st[key] = Date.now(); store.set('stamps', st); };
+  const savedFns = [];
+  const saved = (what) => { for (const fn of savedFns) { try { fn(what); } catch (e) { console.error(e); } } };
   const draws = new Map();
   const listeners = [];
   const calcs = {};
@@ -65,8 +69,14 @@
               const row = sets.hackathons.data.find((r) => r.id === id);
               if (!obj.status) delete kept[id]; else if (row) kept[id] = row;
               store.set('tracked', kept);
+              stamp('s:' + id);
+              changed(); saved('status');
+              return;
             } else if (path.endsWith('/project')) {
               store.set('project', obj);
+              stamp('p');
+              changed(); saved('project');
+              return;
             }
             changed();
           },
@@ -81,8 +91,24 @@
       const all = store.get('dates', {});
       if (list.length) all[id] = list; else delete all[id];
       store.set('dates', all);
+      stamp('d:' + id);
+      changed(); saved('date');
+    },
+  };
+  // For account.js: everything saved on this device, in one piece, and a way to put a merged copy back.
+  const KEYS = ['statuses', 'dates', 'project', 'tracked', 'stamps'];
+  window.HR_STORE = {
+    snapshot: () => Object.fromEntries(KEYS.map((k) => [k, store.get(k, k === 'project' ? null : {})])),
+    replace(d) {
+      for (const k of KEYS) { if (k === 'project' && !d.project) { try { localStorage.removeItem('hackradar.project'); } catch {} } else store.set(k, d[k] || {}); }
+      if (sets.hackathons.status === 'ok') { // events tracked on another device that left the list
+        const rows = sets.hackathons.data, have = new Set(rows.map((r) => r.id));
+        for (const [id, row] of Object.entries(d.tracked || {})) if (d.statuses && d.statuses[id] && !have.has(id)) rows.unshift({ ...row, closed: true });
+      }
       changed();
     },
+    clear() { for (const k of KEYS) { try { localStorage.removeItem('hackradar.' + k); } catch {} } changed(); },
+    onSave(fn) { savedFns.push(fn); },
   };
   // Events of your teams that aren't in the list (any more).
   let extra = [];
@@ -272,6 +298,17 @@ function link(text, url, cls) {
   if (!HT.isHttp(url)) return el('span', cls, text);
   const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a;
 }
+// Who can enter (team size, a woman member, students only) and the existing-project rule.
+function rulesLine(r) {
+  const x = HRLogic.rulesOf(r);
+  const box = el('div', 'ht-rules');
+  box.setAttribute('aria-label', 'Who can enter');
+  for (const w of x.who) box.append(el('span', 'ht-rule', w));
+  const ex = el('span', 'ht-rule ex' + (x.existingKey ? ' ' + x.existingKey : ' unknown'), 'Existing project: ' + x.existing);
+  ex.title = { allowed: 'You may submit a project you started before', build: 'The project must be built during the event', idea: 'Only an idea or presentation is asked for' }[x.existingKey] || 'The listing doesn’t say whether an existing project may be submitted';
+  box.append(ex);
+  return box;
+}
 function statusBox(r, s) {
   const sel = el('select', 'ht-status' + (s ? ' has' : ''));
   sel.setAttribute('aria-label', 'My status for ' + r.name);
@@ -336,7 +373,9 @@ function trackBox(r) {
   const ol = el('ol', 'ht-steps');
   for (const x of all) {
     const li = el('li', x.over ? 'over' : x === next ? 'next' : '');
-    li.append(el('span', 'ht-step-n', x.n));
+    const sn = el('span', 'ht-step-n', HRLogic.shortStage(x.n, r.name));
+    if (sn.textContent !== x.n) sn.title = x.n;
+    li.append(sn);
     const line = el('span', 'ht-step-d num', whenText(x));
     line.append(el('b', '', leftText(x)));
     li.append(line);
@@ -376,11 +415,60 @@ function trackBox(r) {
   });
   const open = el('button', 'ht-btn', '+ Add a date'); open.type = 'button';
   open.addEventListener('click', () => { form.hidden = false; open.hidden = true; what.focus(); });
-  foot.append(open, form, note);
+  foot.append(open, form);
+  if (HT.statusMap()[r.id] === 'going') { const g = googleLink(r); if (g) foot.append(g); }
+  foot.append(note);
   box.append(foot);
   const teams = HRTeams.panel(r);
   if (teams) box.append(teams);
   return box;
+}
+
+// ---------- Calendar export: events you're Going to ----------
+// Every date still to come of each Going event (all of them if none are left), as calendar entries.
+function calItemsOf(r) {
+  const all = HT.stagesOf(r);
+  const left = all.filter((x) => !x.over);
+  return HRLogic.calItems(r, (left.length ? left : all).map(({ n, k, s, e }) => ({ n, k, s, e })));
+}
+function goingRows() {
+  const h = dash.data('hackathons');
+  if (h.status !== 'ok') return [];
+  const st = HT.statusMap();
+  return h.data.filter((r) => st[r.id] === 'going');
+}
+function downloadIcs() {
+  const items = goingRows().flatMap(calItemsOf);
+  if (!items.length) return false;
+  const url = URL.createObjectURL(new Blob([HRLogic.ics(items)], { type: 'text/calendar;charset=utf-8' }));
+  const a = el('a'); a.href = url; a.download = 'hackradar-going.ics';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return true;
+}
+// The bar at the top of My tracker and Calendar: one .ics file with every Going event.
+function exportBar() {
+  const n = goingRows().length;
+  const bar = el('div', 'ht-export');
+  const b = el('button', 'ht-btn' + (n ? ' primary' : ''), n ? `Add ${n === 1 ? 'my Going event' : `my ${n} Going events`} to my calendar` : 'Add Going events to my calendar');
+  b.type = 'button';
+  const msg = el('span', 'ht-meta');
+  msg.textContent = n ? 'Downloads an .ics file: open it to add every date to Google Calendar, Apple Calendar or Outlook.' : 'Set an event to Going and its dates can go to your calendar.';
+  b.disabled = !n;
+  b.addEventListener('click', () => { if (downloadIcs()) msg.textContent = 'Downloaded hackradar-going.ics. Open it, or in Google Calendar: Settings, Import.'; });
+  bar.append(b, msg);
+  return bar;
+}
+HT.exportBar = exportBar;
+// One event straight into Google Calendar: its main date, or the next one coming.
+function googleLink(r) {
+  const items = calItemsOf(r);
+  if (!items.length) return null;
+  const main = items.find((x) => x.uid.includes('-event@')) || items[0];
+  const a = el('a', 'ht-btn', 'Add to Google Calendar');
+  a.href = HRLogic.googleUrl(main); a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.title = main.title;
+  return a;
 }
 
 // The My tracker tab: what's coming up across every event you track, then each event in full.
@@ -400,7 +488,7 @@ dash.draw('tracker', (root) => {
     if (days <= 0) due.append(el('span', 'ht-due-n', leftText(x)));
     else due.append(el('span', 'ht-due-n', String(days)), el('span', 'ht-due-u', days === 1 ? 'day' : 'days'));
     const body = el('div', 'ht-agenda-b');
-    body.append(el('div', 'ht-agenda-n', x.n));
+    body.append(el('div', 'ht-agenda-n', HRLogic.shortStage(x.n, r.name)));
     const meta = el('div', 'ht-meta num'); meta.append(whenText(x) + ' · ', link(r.name, r.url)); body.append(meta);
     li.append(due, body); agenda.append(li);
   }
@@ -409,9 +497,11 @@ dash.draw('tracker', (root) => {
     const c = el('article', 'ht-mine');
     const top = el('div', 'ht-mine-top'); const t = el('div');
     t.append(link(r.name, r.url, 'ht-name')); if (r.org) t.append(el('div', 'ht-meta', r.org));
+    t.append(rulesLine(r));
     top.append(t, statusBox(r, st[r.id])); c.append(top, trackBox(r)); return c;
   });
   root.replaceChildren(
+    exportBar(),
     el('h2', 'ht-h2', 'Coming up'), soon.length ? agenda : el('p', 'ht-meta', 'No upcoming dates.'),
     el('h2', 'ht-h2', mine.length === 1 ? 'The event you’re tracking' : `The ${mine.length} events you’re tracking`), ...cards);
 });
@@ -467,6 +557,7 @@ dash.draw('rows', (tbody) => {
     if (m) tags.append(el('span', 'ht-chip match', 'Matches: ' + m.join(', ')));
     if (r.kind && r.kind !== 'hackathon') tags.append(el('span', 'ht-chip kind', r.kind === 'ideathon' ? 'Ideathon' : 'Workshop'));
     if (tags.childNodes.length) c1.append(tags);
+    c1.append(rulesLine(r));
 
     const c2 = el('td', 'c-where');
     const w = el('span', 'ht-where');
@@ -484,11 +575,11 @@ dash.draw('rows', (tbody) => {
       c3.append(due, el('div', 'ht-meta num', HT.fmtDate(r.deadline)));
     } else c3.append(el('span', 'ht-meta', 'See site'));
 
-    const c4 = el('td', 'c-dates num');
-    if (r.start && r.end) c4.textContent = HT.fmtDate(r.start) === HT.fmtDate(r.end) ? HT.fmtDate(r.end) : HT.fmtDate(r.start) + ' – ' + HT.fmtDate(r.end);
-    else if (r.end) c4.textContent = 'Ends ' + HT.fmtDate(r.end);
+    const range = HRLogic.dateRange(r);
+    const c4 = el('td', 'c-dates num' + (range ? '' : ' none'), range || 'See site');
 
-    const c5 = el('td', 'c-prize num', r.prize || '');
+    const prize = HRLogic.prizeText(r.prize);
+    const c5 = el('td', 'c-prize num' + (r.prize ? '' : ' none'), prize);
 
     const c6 = el('td', 'c-status');
     c6.append(statusBox(r, s));
@@ -609,6 +700,8 @@ function placements(r) {
   else if (r.deadline) out.push({ date: local(r.deadline), label: 'apply by' });
   return out;
 }
+
+dash.draw('calexport', (box) => { box.replaceChildren(exportBar()); });
 
 dash.draw('calmonth', (h) => {
   h.textContent = new Date(HT.cal.y, HT.cal.m, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
