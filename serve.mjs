@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { memoryStore, respond } from './teams.mjs';
+import { config } from './api/config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'site');
 const PORT = Number(process.env.PORT) || 3030;
@@ -25,6 +26,7 @@ async function api(req, res) {
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (path === '/api/team') { await api(req, res); return; }
+  if (path === '/api/config') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(config())); return; }
   const file = normalize(join(ROOT, path.endsWith('/') ? `${path}index.html` : path));
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
   try {

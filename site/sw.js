@@ -1,7 +1,7 @@
 // HackRadar offline support: everything is fetched fresh first, so a new version
 // shows on the first visit; the saved copy is used only when there's no connection.
-const CACHE = 'hackradar-v5';
-const SHELL = ['./', 'style.css', 'app.js', 'teams.js', 'icon.svg', 'manifest.webmanifest', 'va.js'];
+const CACHE = 'hackradar-v6';
+const SHELL = ['./', 'style.css', 'app.js', 'logic.js', 'account.js', 'teams.js', 'icon.svg', 'manifest.webmanifest', 'va.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

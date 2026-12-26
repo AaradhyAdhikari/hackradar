@@ -2,6 +2,8 @@
 // Used by fetch.mjs. A stage is { n: name, k: kind, s: start, e: end }; s and e are either a full
 // time (ISO) or just a day ('2027-01-05') when that is all the organiser wrote. No AI, no keys.
 
+import { rulesOf } from './rules.mjs';
+
 const UA = { 'user-agent': 'Mozilla/5.0 (personal hackathon tracker)' };
 
 // ---------- What kind of stage it is ----------
@@ -151,18 +153,26 @@ async function get(url) {
   if (!r.ok) throw new Error(String(r.status));
   return r;
 }
-async function stagesOf(row, now) {
+// The event's own page: its stages, and the entry rules it states ({ stages, rules }).
+async function pageOf(row, now) {
   const links = row.links.split(' ').map((l) => l.slice(l.indexOf('|') + 1));
   const unstop = links.find((u) => /^https:\/\/unstop\.com\/.*-\d+$/.test(u));
   if (unstop) {
     const j = await (await get(`https://unstop.com/api/public/competition/${unstop.match(/(\d+)$/)[1]}`)).json();
-    return fromUnstop(j.data?.competition || j.data || {}, now);
+    const c = j.data?.competition || j.data || {};
+    const rr = c.regnRequirements || {};
+    const eligible = (c.filters || []).filter((f) => /eligib/i.test(f.type || '')).map((f) => f.name).filter(Boolean);
+    return { stages: fromUnstop(c, now), rules: rulesOf({ text: plain(c.details), kind: row.kind, min: rr.min_team_size ?? c.min_team_size, max: rr.max_team_size ?? c.max_team_size, eligible }) };
   }
   const devfolio = links.map((u) => /^https:\/\/([\w-]+)\.devfolio\.co\/?$/.exec(u)).find(Boolean);
-  if (devfolio) return fromDevfolio(await (await get(`https://api.devfolio.co/api/hackathons/${devfolio[1]}`)).json(), now);
+  if (devfolio) {
+    const h = await (await get(`https://api.devfolio.co/api/hackathons/${devfolio[1]}`)).json();
+    const hs = h.hackathon_setting || {};
+    return { stages: fromDevfolio(h, now), rules: rulesOf({ text: plain(h.desc), kind: row.kind, min: hs.team_min, max: hs.team_size }) };
+  }
   const devpost = links.map((u) => /^https:\/\/([\w-]+)\.devpost\.com\/?$/.exec(u)).find(Boolean);
-  if (devpost) return fromDevpost(await (await get(`https://${devpost[1]}.devpost.com/details/dates`)).text());
-  return [];
+  if (devpost) return { stages: fromDevpost(await (await get(`https://${devpost[1]}.devpost.com/details/dates`)).text()), rules: {} };
+  return { stages: [], rules: {} };
 }
 
 // Adds stages to every row. Each event's page is read again only once a day, a few at a time;
@@ -172,13 +182,13 @@ export async function addStages(rows, oldRows = [], now = Date.now()) {
   const todo = [];
   for (const r of rows) {
     const o = old.get(r.id);
-    if (o?.stages) { r.stages = o.stages; r.stagesAt = o.stagesAt; }
+    if (o?.stages) { r.stages = o.stages; r.stagesAt = o.stagesAt; if (o.pageRules) r.pageRules = o.pageRules; }
     if (!r.stagesAt || now - Date.parse(r.stagesAt) > 20 * 3600000) todo.push(r);
   }
   let read = 0, failed = 0;
   const work = async (list, pause = 0) => {
     for (let r; (r = list.pop());) {
-      try { r.stages = await stagesOf(r, now); r.stagesAt = new Date(now).toISOString(); read += 1; } catch { failed += 1; r.stages ||= []; }
+      try { const p = await pageOf(r, now); r.stages = p.stages; r.pageRules = p.rules; r.stagesAt = new Date(now).toISOString(); read += 1; } catch { failed += 1; r.stages ||= []; }
       if (pause) await new Promise((go) => setTimeout(go, pause));
     }
   };
